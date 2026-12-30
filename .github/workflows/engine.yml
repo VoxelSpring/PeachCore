@@ -74,10 +74,11 @@ jobs:
         if: matrix.task == 'windows-tests'
         run: cargo test --locked --workspace
       - name: Render and compare the three DX12 reference frames
+        id: frames
         if: matrix.task == 'windows-tests'
         run: cargo run --locked -p sprout --example capture && python tools/check_frames.py
       - name: Preserve Windows frame evidence
-        if: ${{ !cancelled() && matrix.task == 'windows-tests' }}
+        if: ${{ !cancelled() && steps.frames.outcome != 'skipped' && matrix.task == 'windows-tests' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-reference-frames
@@ -88,13 +89,13 @@ jobs:
       - name: Build optimized Windows x64 client
         if: matrix.task == 'windows-release'
         run: cargo build --locked --release -p sprout --bin sprout --message-format=json-render-diagnostics > "$env:RUNNER_TEMP/sprout-build.jsonl"
-      - name: Launch and close the native Windows client
-        if: matrix.task == 'windows-release'
-        timeout-minutes: 2
-        run: ./tools/smoke_windows.ps1
       - name: Collect Windows preview, notices and checksums
         if: matrix.task == 'windows-release'
         run: python tools/package_windows.py "$env:RUNNER_TEMP/sprout-build.jsonl"
+      - name: Launch and close the packaged Windows client
+        if: matrix.task == 'windows-release'
+        timeout-minutes: 2
+        run: ./tools/smoke_windows.ps1
       - name: Upload the tested Windows x64 preview
         if: matrix.task == 'windows-release' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

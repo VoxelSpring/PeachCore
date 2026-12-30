@@ -25,6 +25,12 @@ def read(name, width):
     return lines
 
 
+def expect_rgb(lines, x, y, expected, label, tolerance=3):
+    actual = tuple(lines[y][x * 4:x * 4 + 3])
+    if max(abs(a - b) for a, b in zip(actual, expected)) > tolerance:
+        raise AssertionError(f"{label} at ({x}, {y}): expected {expected}, got {actual}")
+
+
 def verify():
     desktop = read("desktop", 1280)
     touch = read("touch", 1600)
@@ -38,10 +44,19 @@ def verify():
     print(f"Shared crop within 3/255: {ratio:.2%}")
     assert ratio > 0.98, "camera projection differs across viewports"
     assert len({a for a, _ in samples}) > 120, "missing geometry or sky"
-    assert desktop[360][640 * 4:644 * 4] != settings[360][640 * 4:644 * 4]
+    cream = (255, 248, 227)
     for image, x in [(desktop, 640), (touch, 800)]:
-        # Horizontal reticle arm nine pixels right of the sight line.
-        assert min(image[360][(x + 9) * 4:(x + 9) * 4 + 3]) > 215, "off-center HUD"
+        for dx, dy in [(-9, 0), (9, 0), (0, -9), (0, 9)]:
+            expect_rgb(image, x + dx, 360 + dy, cream, "reticle")
+        for dx in (-7, 7):
+            expect_rgb(image, 2 * x - 86 + dx, 78, cream, "pause icon")
+
+    # The common crop alone cannot detect a missing touch overlay or blank menu.
+    expect_rgb(touch, 166, 554, cream, "translucent joystick", tolerance=8)
+    expect_rgb(settings, 520, 340, (24, 54, 58), "settings panel")
+    expect_rgb(settings, 530, 364, (255, 147, 111), "sensitivity fill")
+    expect_rgb(settings, 640, 364, cream, "sensitivity thumb")
+    expect_rgb(settings, 735, 364, (79, 109, 109), "sensitivity track")
 
 
 if __name__ == "__main__":

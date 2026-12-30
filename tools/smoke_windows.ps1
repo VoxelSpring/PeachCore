@@ -1,7 +1,8 @@
 # A live process alone does not prove that the swap chain presented a frame.
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $env:RUNNER_TEMP 'sprout-stderr.log'
-$client = Start-Process -FilePath './target/release/sprout.exe' -PassThru -WindowStyle Hidden -RedirectStandardError $log
+$package = (Resolve-Path -LiteralPath './artifacts/windows-x64').Path
+$client = Start-Process -FilePath (Join-Path $package 'sprout.exe') -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardError $log
 try {
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
     while (!$client.HasExited -and [DateTime]::UtcNow -lt $deadline) {
