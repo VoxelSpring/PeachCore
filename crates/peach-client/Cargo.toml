@@ -11,7 +11,7 @@ publish.workspace = true
 shared-fonts = []
 
 [dependencies]
-ab_glyph = "=0.2.33"
+swash = "=0.2.11"
 peach-audio = { path = "../peach-audio" }
 peach-core.workspace = true
 bytemuck.workspace = true

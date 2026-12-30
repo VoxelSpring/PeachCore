@@ -1,7 +1,10 @@
 //! Layout, diagnostics and rendering share the same bundled fonts and fallback order.
-use ab_glyph::{Font, FontRef, GlyphId, VariableFont};
 use glam::Vec2;
 use std::{collections::HashMap, sync::LazyLock};
+use swash::{
+    Charmap, FontRef, GlyphId, GlyphMetrics,
+    scale::{Render, ScaleContext, Source},
+};
 
 #[cfg(not(all(windows, feature = "shared-fonts")))]
 fn font_data() -> [&'static [u8]; 2] {
@@ -37,14 +40,33 @@ pub(super) enum Face {
     Emoji,
 }
 
+struct Instance {
+    font: FontRef<'static>,
+    coords: &'static [i16],
+    charmap: Charmap<'static>,
+    metrics: GlyphMetrics<'static>,
+}
+
 impl Face {
-    fn face(self) -> &'static FontRef<'static> {
-        static FACES: LazyLock<[FontRef<'static>; 3]> = LazyLock::new(|| {
+    fn instance(self) -> &'static Instance {
+        // Keep the same variation coordinates for advance widths and outlines.
+        static FONTS: LazyLock<[(FontRef<'static>, Vec<i16>); 3]> = LazyLock::new(|| {
             let [text, emoji] = font_data();
             [(text, 500.), (text, 660.), (emoji, 450.)].map(|(data, weight)| {
-                let mut font = FontRef::try_from_slice(data).expect("bundled HUD font");
-                assert!(font.set_variation(b"wght", weight));
-                font
+                let font = FontRef::from_index(data, 0).expect("bundled HUD font");
+                let coords = font
+                    .variations()
+                    .normalized_coords([("wght", weight)])
+                    .collect();
+                (font, coords)
+            })
+        });
+        static FACES: LazyLock<[Instance; 3]> = LazyLock::new(|| {
+            FONTS.each_ref().map(|(font, coords)| Instance {
+                font: *font,
+                coords,
+                charmap: font.charmap(),
+                metrics: font.glyph_metrics(coords).scale(1.),
             })
         });
         &FACES[self as usize]
@@ -52,14 +74,14 @@ impl Face {
 
     fn lookup(self, c: char) -> Option<(Self, GlyphId)> {
         [self, Self::Emoji].into_iter().find_map(|face| {
-            let id = face.face().glyph_id(c);
-            (id.0 != 0).then_some((face, id))
+            let id = face.instance().charmap.map(c);
+            (id != 0).then_some((face, id))
         })
     }
 
     fn resolve(self, c: char) -> (Self, GlyphId) {
         self.lookup(c)
-            .unwrap_or_else(|| (self, self.face().glyph_id(FALLBACK)))
+            .unwrap_or_else(|| (self, self.instance().charmap.map(FALLBACK)))
     }
 
     fn em_scale(self) -> f32 {
@@ -70,8 +92,7 @@ impl Face {
     // Advances in em. Both weights have tabular digits, including the decimal timer.
     pub(super) fn advance(self, c: char) -> f32 {
         let (face, id) = self.resolve(c);
-        let font = face.face();
-        face.em_scale() * font.h_advance_unscaled(id) / font.units_per_em().unwrap()
+        face.em_scale() * face.instance().metrics.advance_width(id)
     }
 
     pub(super) fn width(self, text: &str) -> f32 {
@@ -127,6 +148,7 @@ pub(crate) struct Upload {
 /// Device-local. A resize can reuse any mask with a matching physical size.
 #[derive(Default)]
 pub(crate) struct GlyphAtlas {
+    context: ScaleContext,
     entries: HashMap<Key, (Mask, u64)>,
     frame: u64,
     pub uploads: Vec<Upload>,
@@ -163,37 +185,34 @@ impl GlyphAtlas {
             *stamp = self.frame;
             return Some(*mask);
         }
-        let font = face.face();
-        // ab_glyph scales by ascent minus descent, while our sizes are ems.
-        let scale =
-            pixels as f32 * face.em_scale() * font.height_unscaled() / font.units_per_em().unwrap();
-        let outline = font.outline_glyph(key.glyph.with_scale(scale))?;
-        let bounds = outline.px_bounds();
-        let width = bounds.width() as u32;
-        let height = bounds.height() as u32;
-        if width > CELL || height > CELL {
+        let instance = face.instance();
+        let mut scaler = self
+            .context
+            .builder(instance.font)
+            .size(pixels as f32 * face.em_scale())
+            .normalized_coords(instance.coords)
+            .build();
+        let image = Render::new(&[Source::Outline]).render(&mut scaler, glyph)?;
+        let placement = image.placement;
+        let (width, height) = (placement.width, placement.height);
+        if width == 0 || height == 0 || width > CELL || height > CELL {
             return None;
         }
         let origin = self.reserve()?;
-        let mut coverage = vec![0; (width * height) as usize];
-        outline.draw(|x, y, alpha| {
-            coverage[(y * width + x) as usize] = (alpha * 255.).round() as u8;
-        });
         self.uploads.push(Upload {
             origin,
             width,
             height,
-            coverage,
+            coverage: image.data,
         });
+        let lift = if face == Face::Emoji {
+            (pixels as f32 * 0.09).round()
+        } else {
+            0.
+        };
         let mask = Mask {
             origin,
-            offset: Vec2::new(bounds.min.x, bounds.min.y)
-                - Vec2::Y
-                    * if face == Face::Emoji {
-                        (pixels as f32 * 0.09).round()
-                    } else {
-                        0.
-                    },
+            offset: Vec2::new(placement.left as f32, -placement.top as f32 - lift),
             size: Vec2::new(width as f32, height as f32),
         };
         self.entries.insert(key, (mask, self.frame));
