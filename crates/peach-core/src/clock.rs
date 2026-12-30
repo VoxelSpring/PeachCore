@@ -16,6 +16,11 @@ pub enum Button {
     Down,
     Primary,
     Secondary,
+    Interact,
+    Jump,
+    Reload,
+    SwitchWeapon,
+    Retry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,6 +41,11 @@ pub struct Input {
 }
 
 impl Input {
+    /// A short tap still produces a press when both edges fall in one tick.
+    pub fn pressed(&self, key: Button) -> bool {
+        self.edges.contains(&(key, true))
+    }
+
     pub fn held(&self, key: Button) -> bool {
         self.held & (1 << key as u8) != 0
     }

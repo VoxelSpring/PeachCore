@@ -1,6 +1,7 @@
 //! Fixed-step simulation and spatial math shared by headless and windowed games.
 #![forbid(unsafe_code)]
 
+pub mod character;
 mod clock;
 mod spatial;
 

@@ -4,9 +4,16 @@
 use glam::Vec3;
 use peach_core::{Hit, Ray};
 
+mod training;
+pub use training::{
+    Aim, COVER, FIXED_CENTER, Phase, Score, Sound, SoundEvent, StepEvents, TARGET_HALF, Training,
+    Weapon,
+};
+
 pub const MAGAZINE_CAPACITY: u8 = 30;
 pub const FIRE_INTERVAL_TICKS: u64 = 6;
 pub const RELOAD_TICKS: u64 = 90;
+const TIE_METERS: f32 = 0.00001;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Magazine {
@@ -54,15 +61,18 @@ impl Magazine {
         true
     }
 
+    fn ready(&self, tick: u64) -> bool {
+        self.rounds > 0
+            && self.reload_started.is_none()
+            && self.last_fired.is_none_or(|last| {
+                tick.checked_sub(last)
+                    .is_some_and(|age| age >= FIRE_INTERVAL_TICKS)
+            })
+    }
+
     pub fn try_fire(&mut self, tick: u64) -> bool {
         self.advance(tick);
-        if self.rounds == 0
-            || self.reload_started.is_some()
-            || self.last_fired.is_some_and(|last| {
-                tick.checked_sub(last)
-                    .is_none_or(|age| age < FIRE_INTERVAL_TICKS)
-            })
-        {
+        if !self.ready(tick) {
             return false;
         }
         self.rounds -= 1;
@@ -144,6 +154,17 @@ pub struct Shot {
     pub impact: Option<Impact>,
 }
 
+// Use the true minimum to form the tie group, so a chain of near-equal
+// distances cannot move the cutoff. Scene indices are stable proxy IDs.
+fn closest(hits: impl Iterator<Item = Impact> + Clone) -> Option<Impact> {
+    let distance = hits.clone().map(|i| i.hit.distance).reduce(f32::min)?;
+    hits.filter(|i| i.hit.distance <= distance + TIE_METERS)
+        .min_by_key(|i| match i.surface {
+            Surface::Wall(id) => (0, id),
+            Surface::Target(id) => (1, id),
+        })
+}
+
 #[derive(Clone, Debug)]
 pub struct Range {
     pub magazine: Magazine,
@@ -167,28 +188,19 @@ impl Default for Range {
 impl Range {
     /// Walls win ties, so a target sharing a wall face remains occluded.
     pub fn trace(&self, ray: &Ray, tick: u64) -> Option<Impact> {
-        let mut closest: Option<Impact> = None;
-        for (index, wall) in self.walls.iter().enumerate() {
-            if let Some(hit) = wall.hit(ray)
-                && closest.is_none_or(|previous| hit.distance < previous.hit.distance)
-            {
-                closest = Some(Impact {
-                    surface: Surface::Wall(index),
-                    hit,
-                });
-            }
-        }
-        for (index, target) in self.targets.iter().enumerate() {
-            if let Some(hit) = target.hit(ray, tick)
-                && closest.is_none_or(|previous| hit.distance < previous.hit.distance)
-            {
-                closest = Some(Impact {
-                    surface: Surface::Target(index),
-                    hit,
-                });
-            }
-        }
-        closest
+        let walls = self.walls.iter().enumerate().filter_map(|(id, wall)| {
+            Some(Impact {
+                surface: Surface::Wall(id),
+                hit: wall.hit(ray)?,
+            })
+        });
+        let targets = self.targets.iter().enumerate().filter_map(|(id, target)| {
+            Some(Impact {
+                surface: Surface::Target(id),
+                hit: target.hit(ray, tick)?,
+            })
+        });
+        closest(walls.chain(targets))
     }
 
     /// Call once per simulation tick. Reload takes priority over the trigger.
