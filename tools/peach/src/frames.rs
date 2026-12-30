@@ -55,7 +55,8 @@ impl<'a> Recorder<'a> {
                 "time_s":game.time(),"exposure":1.,"lights":game.lights().iter().map(|l|l.key).collect::<Vec<_>>(),
                 "layout":layout,"stats":{"frame":stats.frames,"frame_ms":stats.frame_ms,"gpu_ms":stats.gpu_ms,
                     "static_uploads":stats.static_uploads,"static_bytes":stats.static_bytes,
-                    "dynamic_uploads":stats.dynamic_uploads,"dynamic_bytes":stats.dynamic_bytes}
+                    "dynamic_uploads":stats.dynamic_uploads,"dynamic_bytes":stats.dynamic_bytes,
+                    "glyph_uploads":stats.glyph_uploads}
             }),
         )
     }
@@ -156,6 +157,16 @@ fn valley(dir: &Path) -> Result<()> {
                 "settings-touch"
             },
         )?;
+        recorder.hud.ui_scale = 1.25;
+        recorder.take(
+            &game,
+            if width == 1280 {
+                "settings-large"
+            } else {
+                "settings-touch-large"
+            },
+        )?;
+        recorder.hud.ui_scale = 1.;
         recorder.hud.paused = false;
         recorder.hud.color_chart = true;
         recorder.take(&game, &format!("swatches-{width}"))?;

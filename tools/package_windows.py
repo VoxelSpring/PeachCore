@@ -63,6 +63,7 @@ def main():
     shutil.copytree(ROOT / "samples/sprout/content", PAYLOAD / "content")
     shutil.copyfile(ROOT / "tools/peach/cases/bridge-lamp.json", PAYLOAD / "bridge-lamp.json")
     shutil.copyfile(ROOT / "LICENSE", PAYLOAD / "LICENSE.txt")
+    shutil.copyfile(ROOT / "crates/peach-client/fonts/OFL.txt", PAYLOAD / "OFL-PeachSansCN.txt")
     shutil.copyfile(rust_docs / "COPYRIGHT-library.html", PAYLOAD / "RUST-LIBRARY.html")
     (PAYLOAD / "THIRD-PARTY.txt").write_text(notices, encoding="utf-8")
     (PAYLOAD / "README.txt").write_text(fr"""桃核引擎 · 桃溪与水闸校准   |   Windows x64 · DX12   |   {date}
@@ -90,6 +91,7 @@ Esc 或右上角按钮打开设置。用 Tab 和方向键调整选项，Esc 返�
 直接打开 sprout.exe 始终使用内置素材。创建新项目后请阅读项目许可，并保留源码与许可声明。
 
 这是未签名的预览构建。许可见 LICENSE.txt。第三方声明见 THIRD-PARTY.txt 和 RUST-LIBRARY.html。
+内嵌字体 Peach Sans CN 由思源黑体简中版 2.005R 裁剪并改名，版权和许可见 OFL-PeachSansCN.txt。
 完整源码与变更记录
 {source}
 """, encoding="utf-8-sig")

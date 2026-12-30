@@ -7,6 +7,7 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
+ab_glyph = "=0.2.33"
 peach-audio = { path = "../peach-audio" }
 peach-core.workspace = true
 bytemuck.workspace = true

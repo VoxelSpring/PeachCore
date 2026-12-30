@@ -17,6 +17,33 @@ def controls(name):
     return {c["id"]: c for c in report(name)["layout"]["controls"]}
 
 
+def typography():
+    # Headings are centered on an opaque, single-color panel. Count both the
+    # solid strokes and the partial coverage at their edges after compositing.
+    headings = {}
+    for name in ("settings", "settings-touch", "settings-large", "settings-touch-large",
+                 "range-results", "range-results-touch"):
+        heading = "settings" if name.startswith("settings") else "results"
+        x, y, w, h = controls(name)[heading]["bounds"]
+        data = rgba(name)
+        width = report(name)["layout"]["width"]
+        reds = [data[(row * width + col) * 4] for row in range(round(2*y), round(2*(y+h)))
+                for col in range(round(2*x), round(2*(x+w)))]
+        solid = sum(v >= 245 for v in reds)
+        edge = sum(45 < v < 230 for v in reds)
+        assert solid > 300 and edge > 100 and len(set(reds)) > 40, (name, solid, edge)
+        headings[name] = {"solid": solid, "edge": edge}
+    for name in ("settings", "settings-touch"):
+        assert headings[name + "-large"]["solid"] > headings[name]["solid"] * 1.25
+    assert headings["settings"] == headings["settings-touch"]
+    assert headings["settings-large"] == headings["settings-touch-large"]
+    assert headings["range-results"] == headings["range-results-touch"]
+    for first, repeat in [("lamp-after", "lamp-held"), ("water-paused", "water-paused-repeat")]:
+        assert report(first)["stats"]["glyph_uploads"] == report(repeat)["stats"]["glyph_uploads"] > 0
+    assert report("lamp-rebuilt")["stats"]["glyph_uploads"] > 0
+    return headings
+
+
 def delta(on, off, bounds):
     """Mean brightness change in a 1280×720 reference rectangle, in sRGB codes."""
     x0, y0, x1, y1 = bounds
@@ -159,6 +186,7 @@ def main():
     try:
         for frame in frames:
             ui = frame["layout"]
+            assert ui["font"] == "peach-sans-cn/1", frame["name"]
             assert not ui["missing_glyphs"] and not ui["overlaps"], (frame["name"], ui)
             for control in ui["controls"]:
                 x, y, w, h = control["bounds"]
@@ -170,7 +198,7 @@ def main():
                     assert abs(y+h/2-ui["logical"][1]/2) <= 0.5
         stage = "baseline"
         verify()
-        for stage, check in [("W1", bridge), ("W2", valley), ("W3", shooting)]:
+        for stage, check in [("text", typography), ("W1", bridge), ("W2", valley), ("W3", shooting)]:
             outcome[stage] = check()
         outcome.update(status="passed", commit=frames[0]["commit"])
     except Exception as error:

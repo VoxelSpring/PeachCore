@@ -14,6 +14,8 @@ pub(super) enum Kind {
     Title,
     Label,
     Status,
+    Prompt(&'static str),
+    Ammo { weapon: &'static str, rounds: u8 },
     Swatch([u8; 3]),
 }
 
@@ -210,7 +212,7 @@ impl Hud {
                     "interact",
                     size * 0.5 + Vec2::Y * 51.,
                     [102., 32.],
-                    Kind::Status,
+                    Kind::Prompt(verb),
                     format!("F  {verb}"),
                 ));
             }
@@ -250,7 +252,10 @@ impl Hud {
                 "ammo",
                 position,
                 [158., 46.],
-                Kind::Status,
+                Kind::Ammo {
+                    weapon,
+                    rounds: ammo,
+                },
                 format!("{weapon}  {ammo:02} / 30"),
             ));
         }

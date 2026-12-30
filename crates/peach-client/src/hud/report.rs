@@ -33,7 +33,7 @@ impl Hud {
                 Kind::Button | Kind::Pause => "button",
                 Kind::Slider => "slider",
                 Kind::Stick => "joystick",
-                Kind::Status => "status",
+                Kind::Status | Kind::Prompt(_) | Kind::Ammo { .. } => "status",
                 Kind::Reticle => "reticle",
                 Kind::Title => "heading",
                 Kind::Label => "label",
@@ -49,7 +49,7 @@ impl Hud {
                     }
                 }
             }
-            missing.extend(node.label.chars().filter(|&c| font::glyph(c).is_none()));
+            missing.extend(node.label.chars().filter(|&c| !font::supports(c)));
             let p = node.center - node.size * 0.5;
             let focus_index = self
                 .focus_order()
@@ -67,7 +67,7 @@ impl Hud {
             .map(|c| quoted(&c.to_string()))
             .collect::<Vec<_>>();
         format!(
-            r#"{{"schema":"peach.hud/1","font":"peach-grid-11/2","width":{width},"height":{height},"logical":[{},{}],"safe":[{},{},{},{}],"touch":{},"paused":{},"first_person":{},"low_quality":{},"controls":[{}],"missing_glyphs":[{}],"overlaps":[{}]}}"#,
+            r#"{{"schema":"peach.hud/1","font":"peach-sans-cn/1","width":{width},"height":{height},"logical":[{},{}],"safe":[{},{},{},{}],"touch":{},"paused":{},"first_person":{},"low_quality":{},"controls":[{}],"missing_glyphs":[{}],"overlaps":[{}]}}"#,
             size.x,
             size.y,
             area.min.x,

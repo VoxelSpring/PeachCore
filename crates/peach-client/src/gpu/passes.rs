@@ -1,4 +1,5 @@
 use super::{Geometry, View, texture};
+use crate::hud::font::ATLAS_SIZE;
 use glam::{Mat4, Vec3, Vec4};
 use wgpu::*;
 
@@ -204,6 +205,12 @@ impl Targets {
                     binding: 4,
                     resource: BindingResource::TextureView(&opaque.view),
                 },
+                BindGroupEntry {
+                    binding: 6,
+                    resource: BindingResource::TextureView(
+                        &passes.glyphs.create_view(&Default::default()),
+                    ),
+                },
             ],
         });
         let output = (!format.has_srgb_suffix()).then(|| Output::new(device, size, format));
@@ -217,6 +224,7 @@ impl Targets {
 }
 
 pub(super) struct Passes {
+    pub glyphs: Texture,
     pub color: RenderPipeline,
     pub depth: RenderPipeline,
     pub view: Buffer,
@@ -240,7 +248,18 @@ impl Passes {
             depth_or_array_layers: 1,
         };
         let shadows = std::array::from_fn(|_| DepthPass::new(device, &depth, size));
+        let glyphs = texture(
+            device,
+            Extent3d {
+                width: ATLAS_SIZE,
+                height: ATLAS_SIZE,
+                depth_or_array_layers: 1,
+            },
+            TextureFormat::R8Unorm,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        );
         Self {
+            glyphs,
             color,
             depth,
             view,

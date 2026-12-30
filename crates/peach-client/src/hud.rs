@@ -1,5 +1,5 @@
 //! HUD input, painting and accessibility reports share a single layout.
-mod font;
+pub(crate) mod font;
 mod layout;
 mod paint;
 mod report;

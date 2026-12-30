@@ -3,6 +3,7 @@ mod geometry;
 mod passes;
 mod readback;
 
+use crate::hud::font::GlyphAtlas;
 use crate::{Game, Hud, Result};
 use bytemuck::{Pod, Zeroable};
 use geometry::Geometry;
@@ -22,6 +23,8 @@ pub struct RenderStats {
     pub static_bytes: u64,
     pub dynamic_uploads: u64,
     pub dynamic_bytes: u64,
+    /// New R8 coverage masks uploaded since this device was created.
+    pub glyph_uploads: u64,
     pub frames: u64,
     /// Most recent GPU interval, excluding readback. None if unsupported.
     pub gpu_ms: Option<f64>,
@@ -66,6 +69,7 @@ pub(crate) struct Gpu {
     pub device: Device,
     pub queue: Queue,
     geometry: Geometry,
+    glyphs: GlyphAtlas,
     passes: Passes,
     targets: Targets,
     timer: Option<Timer>,
@@ -127,6 +131,7 @@ impl Gpu {
             device,
             queue,
             geometry,
+            glyphs: GlyphAtlas::default(),
             passes,
             targets,
             timer: None,
@@ -170,7 +175,28 @@ impl Gpu {
         }
         self.queue
             .write_buffer(&self.passes.view, 0, bytemuck::bytes_of(&view));
-        let ui = hud.instances(logical);
+        let density = self.size.width as f32 / logical.x;
+        let ui = hud.instances(logical, density, &mut self.glyphs);
+        self.stats.glyph_uploads += self.glyphs.uploads.len() as u64;
+        for upload in self.glyphs.uploads.drain(..) {
+            let [x, y] = upload.origin;
+            self.queue.write_texture(
+                TexelCopyTextureInfo {
+                    origin: Origin3d { x, y, z: 0 },
+                    ..self.passes.glyphs.as_image_copy()
+                },
+                &upload.coverage,
+                TexelCopyBufferLayout {
+                    bytes_per_row: Some(upload.width),
+                    ..Default::default()
+                },
+                Extent3d {
+                    width: upload.width,
+                    height: upload.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
         let moved = self
             .geometry
             .update(&self.device, &self.queue, game, &ui, &mut self.stats);

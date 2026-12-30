@@ -14,6 +14,7 @@ struct View {
 @group(0) @binding(3) var compare_depth: sampler_comparison;
 @group(0) @binding(4) var opaque: texture_depth_2d;
 @group(0) @binding(5) var<uniform> projection: mat4x4f;
+@group(0) @binding(6) var glyphs: texture_2d<f32>;
 
 const WATER = 1.0;
 const EMISSIVE = 2.0;
@@ -25,6 +26,7 @@ const GRASS = 7.0;
 const PETAL = 8.0;
 const BRASS = 9.0;
 const TARGET = 10.0;
+const GLYPH = 11.0;
 
 struct Geometry {
     @location(0) center: vec4f,
@@ -108,12 +110,15 @@ fn petal_drift(center: vec3f) -> vec3f {
         v.position = vec4f(corner, 1.0, 1.0);
         let p = camera.inverse_vp * vec4f(corner, 0.5, 1.0);
         v.world = p.xyz / p.w - camera.eye.xyz;
-    } else if v.kind == UI {
+    } else if v.kind == UI || v.kind == GLYPH {
         let half_size = g.size.xy * 0.5;
         let local = corner * half_size;
         let pixel = g.center.xy + local;
         v.world = vec3f(local, 0.0);
         v.shape = vec3f(half_size, g.size.z);
+        // Glyph quads occupy an integral number of physical pixels. Their
+        // instance stores density in center.z and the atlas origin in size.zw.
+        if v.kind == GLYPH { v.uv = g.size.zw + g.uv * g.size.xy * g.center.z; }
         v.position = vec4f(pixel / camera.viewport.xy * vec2f(2,-2) + vec2f(-1,1),0,1);
     } else {
         v.world = world_position(g);
@@ -279,6 +284,10 @@ fn water(in: Varying, dist: f32, sunlight: f32) -> vec3f {
 
 @fragment fn fragment(in: Varying) -> @location(0) vec4f {
     if in.kind == SKY { return vec4f(sky(normalize(in.world)), 1); }
+    if in.kind == GLYPH {
+        let coverage = textureLoad(glyphs, vec2i(in.uv), 0).r * in.color.a;
+        return vec4f(in.color.rgb * coverage, coverage);
+    }
     if in.kind == UI {
         let d = max(abs(in.world.xy) - in.shape.xy + in.shape.z, vec2f(0));
         if length(d) > in.shape.z { discard; }

@@ -3,61 +3,86 @@ use super::{
     layout::{Kind, Node},
 };
 use crate::gpu::{InstanceData, linear};
+use font::{
+    GlyphAtlas, Weight,
+    Weight::{Body, Bold},
+};
 use glam::Vec2;
 use peach_core::Button;
 
 const TILE: [u8; 3] = [54, 85, 86];
 const MUTED: [u8; 3] = [186, 217, 205];
 
-struct Paint(Vec<InstanceData>);
-impl Paint {
+struct Paint<'a> {
+    items: Vec<InstanceData>,
+    atlas: &'a mut GlyphAtlas,
+    density: f32,
+}
+impl Paint<'_> {
     fn rect(&mut self, center: Vec2, size: [f32; 2], radius: f32, color: [u8; 3], alpha: f32) {
-        self.0.push(InstanceData {
+        self.items.push(InstanceData {
             center: [center.x, center.y, 0., 3.],
             size: [size[0], size[1], radius, 0.],
             color: linear(color, alpha),
         });
     }
 
-    fn label(&mut self, center: Vec2, text: &str, scale: f32, width: f32, color: [u8; 3]) {
-        // Each contiguous run in the embedded bitmap uses just one instance.
-        let units = text.chars().map(font::advance).sum::<f32>() - 2.;
-        let scale = scale.min(width / units.max(1.));
-        let mut left = center.x - units * scale * 0.5;
+    fn label(
+        &mut self,
+        center: Vec2,
+        text: &str,
+        em: f32,
+        width: f32,
+        color: [u8; 3],
+        weight: Weight,
+    ) {
+        let density = self.density;
+        let units = weight.width(text);
+        if units <= 0. {
+            return;
+        }
+        let pixels = (em * density)
+            .round()
+            .min((width * density / units).floor())
+            .max(1.);
+        let mut pen = center * density;
+        pen.x -= units * pixels * 0.5;
+        // The embedded face's ideographic box extends from -0.12 to +0.88 em.
+        pen.y += 0.38 * pixels;
         let color = linear(color, 1.);
         for c in text.chars() {
-            let advance = font::advance(c);
-            let offset = left + (advance - 13.) * scale * 0.5;
-            for (y, row) in font::glyph(c)
-                .unwrap_or(font::MISSING)
-                .into_iter()
-                .enumerate()
+            if !c.is_whitespace()
+                && let Some(mask) = self.atlas.mask(weight, c, pixels as u32)
             {
-                let mut x = 0;
-                while x < 11 {
-                    if row & (1 << (10 - x)) == 0 {
-                        x += 1;
-                        continue;
-                    }
-                    let start = x;
-                    x += 1;
-                    while x < 11 && row & (1 << (10 - x)) != 0 {
-                        x += 1;
-                    }
-                    self.0.push(InstanceData {
-                        center: [
-                            offset + (start + x) as f32 * scale * 0.5,
-                            center.y + (y as f32 - 5.) * scale,
-                            0.,
-                            3.,
-                        ],
-                        size: [(x - start) as f32 * scale, scale, 0., 0.],
-                        color,
-                    });
-                }
+                // Keep fractional advances but snap the quad to the physical pixel grid.
+                let mid = (pen.round() + mask.offset + mask.size * 0.5) / density;
+                let size = mask.size / density;
+                let [x, y] = mask.origin;
+                self.items.push(InstanceData {
+                    center: [mid.x, mid.y, density, 11.],
+                    size: [size.x, size.y, x as f32, y as f32],
+                    color,
+                });
             }
-            left += advance * scale;
+            pen.x += weight.advance(c) * pixels;
         }
+    }
+
+    fn status(&mut self, node: &Node, scale: f32) {
+        let c = node.center;
+        let width = node.size.x - 18.;
+        let em = 16. * scale;
+        if node.label.contains('\n') || Body.width(&node.label) * em > width {
+            let line_em = (14. * scale).min(16.);
+            let (first, second) = font::wrap(&node.label, width / line_em);
+            if !second.is_empty() {
+                for (line, y) in [(first, -8.5), (second, 8.5)] {
+                    self.label(c + Vec2::Y * y, line, line_em, width, CREAM, Body);
+                }
+                return;
+            }
+        }
+        self.label(c, &node.label, em, width, CREAM, Body);
     }
 
     fn reticle(&mut self, c: Vec2, hit: bool) {
@@ -90,22 +115,37 @@ impl Paint {
         }
         self.rect(c, size.to_array(), 9., bg, 0.97);
         if let Some((name, value)) = node.label.split_once('\n') {
-            self.label(c - Vec2::Y * 10., name, 1.05 * scale, size.x - 8., MUTED);
-            self.label(c + Vec2::Y * 9., value, 1.3 * scale, size.x - 8., fg);
+            self.label(
+                c - Vec2::Y * 10.,
+                name,
+                13. * scale,
+                size.x - 8.,
+                MUTED,
+                Body,
+            );
+            self.label(c + Vec2::Y * 9., value, 16. * scale, size.x - 8., fg, Bold);
         } else {
             self.label(
                 c,
                 &node.label,
-                if size.x < 60. { 1.25 } else { 1.5 } * scale,
+                if size.x < 60. { 15. } else { 17. } * scale,
                 size.x - 8.,
                 fg,
+                Bold,
             );
         }
     }
 
     fn slider(&mut self, node: &Node, scale: f32, value: f32, focused: bool) {
         let c = node.center;
-        self.label(c - Vec2::Y * 32., &node.label, 1.3 * scale, 205., CREAM);
+        self.label(
+            c - Vec2::Y * 32.,
+            &node.label,
+            16. * scale,
+            205.,
+            CREAM,
+            Body,
+        );
         let x = 190. * (value - 1.);
         self.rect(c, [190., 5.], 2., [79, 109, 109], 1.);
         if x > -95. {
@@ -120,12 +160,18 @@ impl Paint {
 }
 
 impl Hud {
-    pub(crate) fn instances(&self, size: Vec2) -> Vec<InstanceData> {
-        let mut paint = Paint(Vec::with_capacity(if self.paused || self.first_person {
-            768
-        } else {
-            32
-        }));
+    pub(crate) fn instances(
+        &self,
+        size: Vec2,
+        density: f32,
+        atlas: &mut GlyphAtlas,
+    ) -> Vec<InstanceData> {
+        atlas.begin_frame();
+        let mut paint = Paint {
+            items: Vec::with_capacity(64),
+            atlas,
+            density,
+        };
         let area = self.area(size);
         let scale = self.ui_scale.clamp(1., 1.25);
         if !self.color_chart && (self.paused || self.overlay.results.is_some()) {
@@ -161,15 +207,32 @@ impl Hud {
                 }
                 Kind::Button => paint.button(&node, scale, focused),
                 Kind::Slider => paint.slider(&node, scale, self.sensitivity, focused),
-                Kind::Title => paint.label(c, &node.label, 2. * scale, node.size.x, CREAM),
-                Kind::Label => paint.label(c, &node.label, 1.4 * scale, node.size.x, CREAM),
+                Kind::Title => paint.label(c, &node.label, 22. * scale, node.size.x, CREAM, Bold),
+                Kind::Label => paint.label(c, &node.label, 16. * scale, node.size.x, CREAM, Body),
                 Kind::Status => {
                     paint.rect(c, node.size.to_array(), 10., INK, 0.94);
-                    paint.label(c, &node.label, 1.45 * scale, node.size.x - 14., CREAM);
-                    if node.id == "ammo"
-                        && self.overlay.reload_left > 0
-                        && self.overlay.reload_total > 0
-                    {
+                    paint.status(&node, scale);
+                }
+                Kind::Prompt(verb) => {
+                    paint.rect(c, node.size.to_array(), 10., INK, 0.94);
+                    let key = c - Vec2::X * 28.;
+                    paint.rect(key, [21.; 2], 5., PEACH, 1.);
+                    paint.label(key, "F", 14. * scale, 18., INK, Bold);
+                    paint.label(c + Vec2::X * 13., verb, 16. * scale, 56., CREAM, Body);
+                }
+                Kind::Ammo { weapon, rounds } => {
+                    paint.rect(c, node.size.to_array(), 10., INK, 0.94);
+                    paint.label(c - Vec2::X * 44., weapon, 15. * scale, 54., MUTED, Body);
+                    paint.label(
+                        c + Vec2::X * 10.,
+                        &format!("{rounds:02}"),
+                        24. * scale,
+                        40.,
+                        CREAM,
+                        Bold,
+                    );
+                    paint.label(c + Vec2::X * 51., "/ 30", 15. * scale, 37., MUTED, Body);
+                    if self.overlay.reload_left > 0 && self.overlay.reload_total > 0 {
                         let fraction =
                             1. - self.overlay.reload_left as f32 / self.overlay.reload_total as f32;
                         let width = node.size.x - 20.;
@@ -189,6 +252,6 @@ impl Hud {
                 Kind::Swatch(rgb) => paint.rect(c, node.size.to_array(), 0., rgb, 1.),
             }
         }
-        paint.0
+        paint.items
     }
 }

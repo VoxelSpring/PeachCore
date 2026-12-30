@@ -1,5 +1,9 @@
 use super::*;
 use crate::Results;
+use font::{
+    GlyphAtlas,
+    Weight::{Body, Bold},
+};
 
 #[test]
 fn settings_capture_taps_and_slider_stays_in_bounds() {
@@ -18,7 +22,11 @@ fn settings_capture_taps_and_slider_stays_in_bounds() {
         assert_eq!(ui.sensitivity, 0.5);
         ui.slider(extent.x + 10., extent);
         assert_eq!(ui.sensitivity, 1.5);
-        assert!(ui.instances(extent).len() <= 2048);
+        assert!(
+            ui.instances(extent, w as f32 / extent.x, &mut GlyphAtlas::default())
+                .len()
+                <= 64
+        );
     }
 }
 
@@ -148,9 +156,11 @@ fn ammo_reload_feedback_and_calibration_results_use_game_values() {
     let size = Hud::extent(1280, 720);
     let report = ui.layout_json(1280, 720);
     assert!(report.contains("2/3") && report.contains("27 / 30"));
-    let ordinary = ui.instances(size).len();
+    let mut atlas = GlyphAtlas::default();
+    let ordinary = ui.instances(size, 2., &mut atlas).len();
     ui.overlay.hit_marker = true;
-    assert!(ui.instances(size).len() > ordinary);
+    assert!(ui.instances(size, 2., &mut atlas).len() > ordinary);
+    assert!(atlas.uploads.is_empty());
     ui.overlay.reload_left = 45;
     ui.overlay.reload_total = 90;
     assert!(ui.layout_json(1280, 720).contains("换弹"));
@@ -173,18 +183,104 @@ fn ammo_reload_feedback_and_calibration_results_use_game_values() {
 fn font_diagnostics_and_calibration_chart_are_unambiguous() {
     for c in "桃溪 · 设置 / 灵敏度 100% / 30 发 / ×12 换弹 启动轨道 熄灭 点击开始".chars()
     {
-        assert!(font::glyph(c).is_some(), "{c}");
+        assert!(font::supports(c), "{c}");
     }
     let mut ui = Hud::default();
-    ui.overlay.interact = Some("\"\n雪");
+    ui.overlay.interact = Some("\"\n雪🦀");
     let report = ui.layout_json(1280, 720);
     assert!(report.contains(r#"\"\n雪"#));
-    assert!(report.contains(r#""missing_glyphs":["\"","雪"]"#));
+    assert!(report.contains(r#""missing_glyphs":["🦀"]"#));
+    assert!(report.contains(r#""font":"peach-sans-cn/1""#));
+    let mut atlas = GlyphAtlas::default();
+    let fallback = atlas.mask(Body, '🦀', 32).unwrap();
+    assert_eq!(fallback.origin, atlas.mask(Body, '□', 32).unwrap().origin);
+    assert!(atlas.uploads[0].coverage.contains(&255));
     ui.color_chart = true;
     let size = Hud::extent(1280, 720);
-    let swatches = ui.instances(size);
+    let swatches = ui.instances(size, 2., &mut atlas);
+    assert!(atlas.uploads.is_empty());
     assert_eq!(swatches.len(), SWATCHES.len());
     for (item, rgb) in swatches.iter().zip(SWATCHES) {
         assert_eq!(item.color, crate::gpu::linear(rgb, 1.));
+    }
+}
+
+#[test]
+fn font_metrics_keep_numbers_stable_and_wrap_at_readable_boundaries() {
+    for weight in [Body, Bold] {
+        for digit in '0'..='9' {
+            assert_eq!(weight.advance(digit), weight.advance('0'));
+        }
+        assert!(weight.width("III") < weight.width("WWW"));
+        assert_eq!(weight.width("11.11"), weight.width("88.88"));
+    }
+    assert_eq!(font::wrap("桃溪西侧桥灯", 4.), ("桃溪西侧", "桥灯"));
+    assert_eq!(
+        font::wrap("Peach Core", Body.width("Peach C")),
+        ("Peach", "Core")
+    );
+    assert_eq!(font::wrap("画质\n高", 8.), ("画质", "高"));
+}
+
+#[test]
+fn atlas_caches_antialiased_masks_by_face_and_physical_size() {
+    let mut atlas = GlyphAtlas::default();
+    let body = atlas.mask(Body, '敏', 32).unwrap();
+    let bold = atlas.mask(Bold, '敏', 32).unwrap();
+    let larger = atlas.mask(Body, '敏', 40).unwrap();
+    assert_ne!(body.origin, bold.origin);
+    assert_ne!(body.origin, larger.origin);
+    assert!(larger.size.y > body.size.y);
+    let ink = |i: usize| {
+        atlas.uploads[i]
+            .coverage
+            .iter()
+            .map(|&v| u32::from(v))
+            .sum::<u32>()
+    };
+    assert!(ink(1) > ink(0));
+    assert!(
+        atlas.uploads[0]
+            .coverage
+            .iter()
+            .filter(|&&v| (1..255).contains(&v))
+            .count()
+            > 30
+    );
+    atlas.begin_frame();
+    assert_eq!(body.origin, atlas.mask(Body, '敏', 32).unwrap().origin);
+    assert!(atlas.uploads.is_empty());
+}
+
+#[test]
+fn menus_snap_to_device_pixels_and_reuse_each_visible_glyph() {
+    let mut atlas = GlyphAtlas::default();
+    for (w, h) in [(320, 640), (960, 540), (1280, 720), (1920, 1080)] {
+        let size = Hud::extent(w, h);
+        let density = w as f32 / size.x;
+        for ui_scale in SCALES {
+            let ui = Hud {
+                paused: true,
+                ui_scale,
+                ..Hud::default()
+            };
+            let visible = ui
+                .layout(size)
+                .iter()
+                .flat_map(|node| node.label.chars())
+                .filter(|c| !c.is_whitespace())
+                .count();
+            let items = ui.instances(size, density, &mut atlas);
+            let glyphs = items.iter().filter(|g| g.center[3] == 11.);
+            assert_eq!(glyphs.clone().count(), visible);
+            for glyph in glyphs {
+                for axis in 0..2 {
+                    let start = (glyph.center[axis] - glyph.size[axis] * 0.5) * density;
+                    assert!((start - start.round()).abs() < 0.001);
+                }
+            }
+            assert!(ui.instances(size, density, &mut atlas) == items);
+            assert!(atlas.uploads.is_empty());
+        }
     }
 }
