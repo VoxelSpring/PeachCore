@@ -179,6 +179,10 @@ def shooting():
 
 def sandbox():
     assert {"ui/material", "ui/save"} <= controls("sandbox-spawn").keys()
+    assert controls("sandbox-spawn")["ui/material"]["label"] == "Q  青石"
+    assert controls("sandbox-touch")["ui/material"]["label"] == "青石"
+    assert controls("sandbox-touch")["ui/save"]["label"] == "未保存"
+    assert "左键" not in controls("sandbox-touch")["objective"]["label"]
     assert controls("sandbox-touch")["primary"]["label"] == "拆除"
     assert controls("sandbox-touch")["secondary"]["label"] == "放置"
     before = rgba("sandbox-before-depth")

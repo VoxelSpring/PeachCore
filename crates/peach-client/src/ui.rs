@@ -24,6 +24,7 @@ pub(crate) enum Kind {
 pub struct Widget {
     pub id: &'static str,
     pub text: Cow<'static, str>,
+    pub(crate) shortcut: Option<&'static str>,
     pub(crate) kind: Kind,
     anchor: Vec2,
     offset: Vec2,
@@ -35,6 +36,7 @@ impl Widget {
         Self {
             id,
             text: text.into(),
+            shortcut: None,
             kind: Kind::Label,
             anchor: Vec2::ZERO,
             offset: Vec2::new(16., 72.),
@@ -64,6 +66,13 @@ impl Widget {
         {
             *current = value.clamp(0., 1.);
         }
+    }
+
+    /// Show the game's existing keyboard shortcut on desktop only.
+    #[must_use]
+    pub fn shortcut(mut self, key: &'static str) -> Self {
+        self.shortcut = Some(key);
+        self
     }
 
     /// Pin the same fraction of the widget to that point in the safe area,

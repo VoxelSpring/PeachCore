@@ -19,4 +19,4 @@
 | 桃溪与区块 | [桃溪](samples/sprout/src/lib.rs)、[场景](samples/sprout/src/landscape.rs)、[体素](crates/peach-voxel/src/lib.rs) | [格子与版本](crates/peach-voxel/src/tests.rs)、[混合场景](crates/peach-voxel/tests/mixed.rs) |
 | FPS | [靶场规则](samples/range-rules/src/lib.rs) | [射击与弹药](samples/range-rules/tests/rules.rs) |
 
-目前桃溪是自由观察场景，体素和靶场规则由测试验证。正式游戏模板、通用回放命令行和联机工具仍在规划中。判断哪些能力已经可用时，核对源码、[实施记录](docs/sprout-implementation.md)和对应提交的测试结果。
+当前可用接口和用法见[开发指南](docs/engine-api.md)。[命令行](tools/peach/src/main.rs)支持创建 FPS 和沙盒项目、校验场景和模型、回放桥灯与靶场、试玩编辑器地图、操作存档、加入多人建造房间和运行脚本批次。判断哪些能力已经可用时，核对源码与对应提交的测试结果。早期规划和桃溪实施记录保留了当时的基线。

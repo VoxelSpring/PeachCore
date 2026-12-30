@@ -85,7 +85,7 @@ impl RoomView {
                 Widget::label("player", "").place([0., 0.], [16., 16.], [316., 48.]),
                 Widget::button("turn", "转向").place([0., 0.], [16., 72.], [92., 48.]),
                 Widget::button("material", "青石").place([0., 0.], [116., 72.], [106., 48.]),
-                Widget::label("status", "WASD 移动 · Q/E 换层").place(
+                Widget::label("status", "移动或换层后建造").place(
                     [0., 0.],
                     [16., 128.],
                     [220., 48.],

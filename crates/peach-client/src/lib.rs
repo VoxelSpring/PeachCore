@@ -75,6 +75,7 @@ pub struct Overlay {
     pub action_labels: &'static [(peach_core::Button, &'static str)],
     pub interact: Option<&'static str>,
     pub objective: &'static str,
+    pub touch_objective: Option<&'static str>,
     pub progress: Option<(u32, u32)>,
     pub ammo: Option<u8>,
     pub weapon: &'static str,

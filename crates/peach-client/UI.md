@@ -2,6 +2,8 @@
 
 在游戏状态中保存 `Vec<Widget>`。控件按声明顺序绘制，后面的交互控件优先接收点击。系统菜单、摇杆等内置控件优先于游戏控件。暂停、结算和校色时隐藏游戏控件。
 
+对已绑定键盘操作的控件调用 `.shortcut("Q")` 可以为桌面端加上按键提示。该方法只改变按键名称的显示，游戏仍从动作队列读取输入。用 `Overlay::touch_objective` 覆盖触屏操作说明，通过 `action_labels` 定制按钮文字。[方块工坊](../../tools/peach/src/sandbox.rs) 同时演示了三种用法。
+
 ~~~rust
 use peach_client::ui::{UiEvent, Widget};
 

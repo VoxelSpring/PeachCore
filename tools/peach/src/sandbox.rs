@@ -105,8 +105,14 @@ impl Sandbox {
             models: Vec::new(),
             colliders: Vec::new(),
             controls: [
-                Widget::button("material", "Q  青石").place([0., 0.], [16., 76.], [118., 48.]),
-                Widget::button("save", "F  存档").place([0., 0.], [142., 76.], [124., 48.]),
+                Widget::button("material", PALETTE[0].0)
+                    .shortcut("Q")
+                    .place([0., 0.], [16., 76.], [118., 48.]),
+                Widget::button("save", "存档").shortcut("F").place(
+                    [0., 0.],
+                    [142., 76.],
+                    [124., 48.],
+                ),
             ],
             material: 0,
             next: false,
@@ -190,7 +196,7 @@ impl Sandbox {
         self.world.set(pos, block);
         self.rebuild();
         self.cues.push(if place { Cue::Wood } else { Cue::Off });
-        self.controls[1].text = "F  未保存".into();
+        self.controls[1].text = "未保存".into();
         true
     }
 
@@ -232,6 +238,7 @@ impl Game for Sandbox {
     fn overlay(&self) -> Overlay {
         Overlay {
             objective: "左键拆除  右键放置",
+            touch_objective: Some("对准方块或地面后点按操作"),
             action_labels: &[
                 (Button::Primary, "拆除"),
                 (Button::Secondary, "放置"),
@@ -272,7 +279,7 @@ impl Game for Sandbox {
         }
         if std::mem::take(&mut self.next) || input.pressed(Button::SwitchWeapon) {
             self.material = (self.material + 1) % PALETTE.len();
-            self.controls[0].text = format!("Q  {}", PALETTE[self.material].0).into();
+            self.controls[0].text = PALETTE[self.material].0.into();
         }
         let place = input.pressed(Button::Secondary);
         if (place || input.pressed(Button::Primary))

@@ -142,7 +142,10 @@ impl Hud {
                 center,
                 size.to_array(),
                 kind,
-                widget.text.clone(),
+                match (self.touch, widget.shortcut) {
+                    (false, Some(key)) => format!("{key}  {}", widget.text).into(),
+                    _ => widget.text.clone(),
+                },
             );
             node.action = widget.control();
             nodes.push(node);
@@ -268,9 +271,14 @@ impl Hud {
     fn training(&self, nodes: &mut Vec<Node>, area: Area) {
         let display = self.overlay;
         let width = (area.max.x - area.min.x - 106.).min(254.);
+        let caption = if self.touch {
+            display.touch_objective.unwrap_or(display.objective)
+        } else {
+            display.objective
+        };
         let objective = match display.progress {
-            Some((count, total)) => format!("{}  {count}/{total}", display.objective).into(),
-            None => Cow::Borrowed(display.objective),
+            Some((count, total)) => format!("{caption}  {count}/{total}").into(),
+            None => Cow::Borrowed(caption),
         };
         nodes.push(Node::new(
             "objective",

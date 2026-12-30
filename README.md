@@ -12,6 +12,12 @@
 
 [引擎设计书](docs/design.md) · [技术架构](docs/architecture.md) · [视觉与交互](docs/visual-system.md) · [开发路线](docs/validation.md)
 
+## 开始开发
+
+打开[当前接口和上手指南](docs/engine-api.md)查看实现范围、可运行样例及测试。下载 Windows 云端预览后，可以用 `peach new fps MyRange` 或 `peach new sandbox MyWorld` 创建独立项目。直接打开[离线关卡编辑器](tools/editor/index.html)可以在本机绘制、导入和导出地图。
+
+[关卡编辑](tools/editor/README.md) · [脚本接口](bindings/README.md) · [多人建造](crates/peach-net/README.md) · [游戏存档](crates/peach-save/README.md)
+
 ## 我们想让开发者创造什么
 
 ### 能一直走下去的沙盒世界
