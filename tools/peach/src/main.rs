@@ -3,6 +3,7 @@
 
 mod bridge;
 mod frames;
+mod multiplayer;
 mod replay;
 mod sandbox;
 mod scene;
@@ -21,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "inspect <object-key>",
     "check [content-directory|scene.json|model.obj]",
     "play <scene.json> [--resume]",
+    "join <name> [host:port]",
     "save verify <scene.json>",
     "save export <scene.json> <new.json>",
     "bridge <requests.jsonl|->",
@@ -128,6 +130,10 @@ fn run(args: &[String]) -> Result<Value> {
             "objects":[LAMP,"range/target","range/cover"],
             "lamp_example":serde_json::from_str::<Value>(LAMP_CASE)?})),
         Some("inspect") if args.len() == 2 => inspect(&args[1]),
+        Some("join") if (2..=3).contains(&args.len()) => multiplayer::join(
+            &args[1],
+            args.get(2).map_or(peach_net::DEFAULT_ADDR, String::as_str),
+        ),
         Some("check") if args.len() <= 2 => check(args.get(1)),
         Some("play") if args.len() == 2 || (args.len() == 3 && args[2] == "--resume") => {
             sandbox::play(Path::new(&args[1]), args.len() == 3)

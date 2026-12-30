@@ -31,6 +31,20 @@ function Test-PeachPreviewWindow([string]$Name, [string[]]$Arguments = @()) {
 
 foreach ($name in 'sprout', 'range') { Test-PeachPreviewWindow $name }
 Test-PeachPreviewWindow -Name 'peach' -Arguments @('play', 'editor/demo.json')
+$serverLog = Join-Path $env:RUNNER_TEMP 'peach-server.log'
+$server = Start-Process -FilePath (Join-Path $package 'peach-server.exe') -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardOutput $serverLog -ArgumentList '127.0.0.1:0'
+try {
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+        Start-Sleep -Milliseconds 100
+        $address = [regex]::Match([string](Get-Content -LiteralPath $serverLog -Raw), '127[.]0[.]0[.]1:[0-9]+').Value
+    } until ($address -or $server.HasExited -or [DateTime]::UtcNow -gt $deadline)
+    if (!$address) { throw 'No active room address' }
+    Test-PeachPreviewWindow -Name 'peach' -Arguments @('join', 'alice', $address)
+} finally {
+    if (!$server.HasExited) { $server.Kill() }
+    $server.Dispose()
+}
 Push-Location -LiteralPath $package
 try {
     ./peach.exe check content

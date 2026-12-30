@@ -88,7 +88,7 @@ impl Snapshot {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Report {
     pub status: Status,
     /// Highest contiguous command number consumed for this player.

@@ -1039,6 +1039,7 @@ dependencies = [
  "glam",
  "peach-client",
  "peach-core",
+ "peach-net",
  "peach-save",
  "peach-voxel",
  "range",
@@ -1081,6 +1082,7 @@ name = "peach-net"
 version = "0.1.0"
 dependencies = [
  "glam",
+ "peach-save",
  "peach-voxel",
  "serde",
  "serde_json",

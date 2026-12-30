@@ -1,22 +1,30 @@
 use crate::{Cell, Command, PROTOCOL, Report, Request, Snapshot, Status, invalid};
 use glam::IVec3;
 use peach_voxel::VoxelWorld;
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io};
+
+mod storage;
+pub(super) use storage::Storage;
 
 const MAX_PLAYERS: usize = 32;
 const INITIAL_MATERIALS: u16 = 32;
 
 // The room is advanced by a single owner. Validation, the voxel write,
 // material transfer and acknowledgement cannot interleave with another edit.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct Room {
+    // Derived spatial index. Its build history can differ from the room's
+    // authoritative edit sequence after a restart.
+    #[serde(skip)]
     world: VoxelWorld,
     snapshot: Snapshot,
     slots: BTreeMap<String, Slot>,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 struct Slot {
+    #[serde(skip)]
     connection: u64,
     sequence: u64,
 }
@@ -25,20 +33,20 @@ fn in_bounds(cell: Cell) -> bool {
     cell.into_iter().all(|n| (-512..=512).contains(&n))
 }
 
+fn valid_name(name: &str) -> bool {
+    (1..=32).contains(&name.len()) && !name.chars().any(char::is_control) && name.trim() == name
+}
+
 impl Room {
     pub fn handle(
         &mut self,
         id: u64,
         user: &mut Option<String>,
         request: Request,
-    ) -> io::Result<Report> {
+    ) -> io::Result<(Report, bool)> {
+        let mut changed = false;
         if let Request::Join { protocol, ref name } = request {
-            if user.is_some()
-                || protocol != PROTOCOL
-                || !(1..=32).contains(&name.len())
-                || name.chars().any(char::is_control)
-                || name.trim() != name
-            {
+            if user.is_some() || protocol != PROTOCOL || !valid_name(name) {
                 return Err(invalid("invalid join"));
             }
             if !self.slots.contains_key(name) {
@@ -49,6 +57,7 @@ impl Room {
                 self.snapshot
                     .materials
                     .insert(name.clone(), INITIAL_MATERIALS);
+                changed = true;
             }
             self.slots.entry(name.clone()).or_default().connection = id;
             *user = Some(name.clone());
@@ -72,15 +81,19 @@ impl Room {
                     // A refused action consumes its sequence too. Its retry
                     // must not suddenly take effect in a different world.
                     slot.sequence = sequence;
+                    changed = true;
                     self.apply(name, command)
                 }
             }
         };
-        Ok(Report {
-            status,
-            sequence: self.slots[name].sequence,
-            snapshot: self.snapshot.clone(),
-        })
+        Ok((
+            Report {
+                status,
+                sequence: self.slots[name].sequence,
+                snapshot: self.snapshot.clone(),
+            },
+            changed,
+        ))
     }
 
     fn apply(&mut self, name: &str, command: Command) -> Status {
@@ -102,7 +115,7 @@ impl Room {
                 cell,
                 block,
             } => {
-                if version != self.world.version() {
+                if version != view.version {
                     return Status::Conflict;
                 }
                 // Reserve the spawn cell even when all players have left it.
@@ -126,7 +139,7 @@ impl Room {
                     return Status::Rejected;
                 }
                 self.world.set(at, block);
-                view.version = self.world.version();
+                view.version += 1;
             }
         }
         Status::Applied

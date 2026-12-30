@@ -114,7 +114,11 @@ Esc 或右上角按钮打开设置。用 Tab 和方向键调整选项，Esc 返�
 .\peach.exe play editor\demo.json
 .\peach.exe play editor\demo.json --resume
 .\peach.exe save export editor\demo.json edited.json
-多人建造请阅读 network.md。仅用于可信网络，不要开放公网端口。脚本接入见 bindings\README.md。
+共同建造时先启动 peach-server.exe，再用独立窗口分别运行下列命令。
+.\peach.exe join alice
+.\peach.exe join bob
+用 WASD 移动、Q/E 换层，F 放置或拆除标记格。更多用法请阅读 network.md。
+仅用于可信网络，不要开放公网端口。脚本接入见 bindings\README.md。
 编辑 content/taoxi.scene，将 amber.palette 换成 plum.palette。检查通过后带 --content 参数打开桃溪。
 直接打开 sprout.exe 始终使用内置素材。创建新项目后请阅读项目许可，并保留源码与许可声明。
 
