@@ -1,9 +1,16 @@
 name: PeachCore
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+
 permissions:
   contents: read
 concurrency:
-  group: engine-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -12,71 +19,92 @@ env:
 
 jobs:
   engine:
+    name: ${{ matrix.task }}
+    runs-on: windows-2025
+    timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        include:
-          - platform: linux
-            os: ubuntu-24.04
-          - platform: windows
-            os: windows-2025
-          - platform: android
-            os: ubuntu-24.04
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: bash
+        task: [windows-tests, windows-checks, windows-release, android-arm64]
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Resolve pinned Rust toolchain
-        run: rustup show active-toolchain && rustc -Vv
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Resolve pinned toolchain and runner capacity
+        run: |
+          "CARGO_BUILD_JOBS=$([Environment]::ProcessorCount)" >> $env:GITHUB_ENV
+          rustup show active-toolchain && rustc -Vv
+      - name: Configure Android ARM64 on the Windows host
+        if: matrix.task == 'android-arm64'
+        env:
+          NDK_VERSION: '29.0.14206865'
+        run: |
+          $bin = "$env:ANDROID_HOME/ndk/$env:NDK_VERSION/toolchains/llvm/prebuilt/windows-x86_64/bin"
+          if (!(Test-Path "$bin/clang.exe")) { throw "Missing Android NDK $env:NDK_VERSION" }
+          "NDK_BIN=$bin" >> $env:GITHUB_ENV
+          "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/clang.exe" >> $env:GITHUB_ENV
+          'CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS=-C link-arg=--target=aarch64-linux-android26' >> $env:GITHUB_ENV
+          rustup target add aarch64-linux-android
+      - name: Restore Cargo registry and compiled dependencies
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: rust-${{ matrix.platform }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}
-      - name: Format and isolate simulation dependencies
-        if: matrix.platform == 'linux'
+          key: ${{ matrix.task }}
+          cache-bin: false
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+
+      - name: Check formatting and simulation dependency boundaries
+        if: matrix.task == 'windows-checks'
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo fmt --all --check
-          cargo tree --locked -p peach-core -p range-rules --edges normal | tee core-deps.txt
-          if grep -Eq 'wgpu|winit|peach-client|peach-voxel' core-deps.txt; then exit 1; fi
-          cargo test --locked -p peach-core
-      - name: Test host code
-        if: matrix.platform != 'android'
-        run: |
-          cargo test --locked --workspace
-          cargo build --locked -p sprout --bin sprout
-      - name: Render reference frames with software Vulkan
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP"
-          cargo run --locked -p sprout --example capture
-          python3 tools/check_frames.py
-      - name: Preserve frame evidence
-        if: always() && matrix.platform == 'linux'
+          foreach ($crate in 'peach-core', 'range-rules') {
+            $tree = cargo tree --locked --color never -p $crate --edges normal --prefix none
+            $tree
+            if ($tree -match '^(wgpu|winit|peach-client|peach-voxel) ') { throw "$crate imports client or voxel code" }
+          }
+      - name: Clippy
+        if: matrix.task == 'windows-checks'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Test the workspace on Windows x64
+        if: matrix.task == 'windows-tests'
+        run: cargo test --locked --workspace
+      - name: Render and compare the three DX12 reference frames
+        if: matrix.task == 'windows-tests'
+        run: cargo run --locked -p sprout --example capture && python tools/check_frames.py
+      - name: Preserve Windows frame evidence
+        if: ${{ !cancelled() && matrix.task == 'windows-tests' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: reference-frames
+          name: windows-reference-frames
           path: artifacts/*.png
+          if-no-files-found: error
           retention-days: 7
-          if-no-files-found: warn
-      - name: Clippy
-        if: matrix.platform != 'android'
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: Build Android ARM64 shared library
-        if: matrix.platform == 'android'
+
+      - name: Build optimized Windows x64 client
+        if: matrix.task == 'windows-release'
+        run: cargo build --locked --release -p sprout --bin sprout
+      - name: Launch and close the native Windows client
+        if: matrix.task == 'windows-release'
+        timeout-minutes: 2
+        run: ./tools/smoke_windows.ps1
+
+      - name: Link Android ARM64 and verify the NativeActivity entry point
+        if: matrix.task == 'android-arm64'
         run: |
-          rustup target add aarch64-linux-android
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo build --locked -p sprout --lib --target aarch64-linux-android
-          readelf -h target/aarch64-linux-android/debug/libsprout.so | grep AArch64
-          readelf --dyn-syms --wide target/aarch64-linux-android/debug/libsprout.so | grep -w ANativeActivity_onCreate
+          $lib = 'target/aarch64-linux-android/debug/libsprout.so'
+          $elf = & "$env:NDK_BIN/llvm-readelf.exe" --file-header --dyn-syms --wide $lib
+          $elf | Select-String 'Machine:|ANativeActivity_onCreate'
+          if (!($elf -match 'Machine:\s+AArch64')) { throw 'Expected AArch64' }
+          if (!($elf -match 'FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+ANativeActivity_onCreate$')) { throw 'Missing NativeActivity export' }
+
+      - name: Summarize build capacity and cache reuse
+        if: ${{ !cancelled() }}
+        run: |
+          "Cargo jobs = $env:CARGO_BUILD_JOBS, exact dependency cache hit = ${{ steps.rust-cache.outputs.cache-hit || 'false' }}" >> $env:GITHUB_STEP_SUMMARY

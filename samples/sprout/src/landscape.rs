@@ -145,7 +145,7 @@ pub fn build() -> Vec<Cuboid> {
             if i % 3 == 0 {
                 s.block([shore * side, 0.18, z], [1.46, 0.69, 1.22], [121, 136, 117]);
             }
-            if i > 10 || i < 0 {
+            if !(0..=10).contains(&i) {
                 let x = side * (9. + (z * 1.7).cos() * 2.3);
                 let h = 3.2 + (z * 1.14).cos();
                 s.block([x, 2.8, z], [0.44, 2.8, 0.44], BARK);

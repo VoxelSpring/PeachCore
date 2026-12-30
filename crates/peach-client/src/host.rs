@@ -25,6 +25,7 @@ struct Display {
     config: wgpu::SurfaceConfiguration,
     gpu: Gpu,
     window: Arc<Window>,
+    first_frame: bool,
 }
 
 impl Display {
@@ -59,6 +60,7 @@ impl Display {
             config,
             gpu,
             window,
+            first_frame: true,
         })
     }
     fn resize(&mut self, size: PhysicalSize<u32>) {
@@ -85,6 +87,13 @@ impl Display {
             .draw(&frame.texture.create_view(&Default::default()), camera, hud);
         self.window.pre_present_notify();
         self.gpu.queue.present(frame);
+        if self.first_frame {
+            self.first_frame = false;
+            eprintln!(
+                "PeachCore first frame presented: {}x{} {:?}",
+                self.config.width, self.config.height, self.config.format
+            );
+        }
         if resize {
             self.resize(self.window.inner_size());
         }
