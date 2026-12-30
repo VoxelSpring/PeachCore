@@ -7,22 +7,34 @@ use peach_core::{Camera, Tick};
 mod gpu;
 mod host;
 mod hud;
+mod mesh;
 
-pub use gpu::capture;
+pub use gpu::{Offscreen, RenderStats, capture};
 pub use host::run;
 pub use hud::Hud;
+pub use mesh::{Mesh, Model, Vertex};
+use peach_audio as audio;
+pub use peach_audio::Cue;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum Material {
-    Matte,
-    Water,
-    Unlit,
+    Matte = 0,
+    Water = 1,
+    Unlit = 2,
+    // The box shader reserves 3 and 4 for the overlay and sky.
+    Wood = 5,
+    Stone = 6,
+    Grass = 7,
+    Petal = 8,
+    Brass = 9,
+    Target = 10,
 }
 
 /// Static boxes use world-space meters and sRGB colors. The renderer uploads them once.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cuboid {
     pub center: Vec3,
     pub size: Vec3,
@@ -30,9 +42,76 @@ pub struct Cuboid {
     pub material: Material,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DynamicObject {
+    pub key: &'static str,
+    pub revision: u64,
+    pub body: Cuboid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointLight {
+    pub key: &'static str,
+    pub position: Vec3,
+    pub radius: f32,
+    /// Linear RGB intensity at the center.
+    pub color: [f32; 3],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Results {
+    pub hits: u32,
+    pub shots: u32,
+    pub elapsed_ticks: u64,
+}
+
+/// Presentation values only. Games own their objectives, scoring and timers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Overlay {
+    pub interact: Option<&'static str>,
+    pub objective: &'static str,
+    pub progress: Option<(u32, u32)>,
+    pub ammo: Option<u8>,
+    pub weapon: &'static str,
+    pub reload_left: u64,
+    pub reload_total: u64,
+    pub hit_marker: bool,
+    pub results: Option<Results>,
+}
+
 pub trait Game {
     fn scenery(&self) -> &[Cuboid];
     fn tick(&mut self, step: Tick<'_>);
     fn camera(&self) -> Camera;
     fn reset_view(&mut self);
+    /// A one-based inspection preset. Ignore unbound keys in other games.
+    fn select_view(&mut self, _index: u8) -> bool {
+        false
+    }
+    fn title(&self) -> &'static str {
+        "PeachCore"
+    }
+    fn first_person(&self) -> bool {
+        false
+    }
+    fn models(&self) -> &[Model] {
+        &[]
+    }
+    fn dynamic(&self) -> &[DynamicObject] {
+        &[]
+    }
+    fn lights(&self) -> &[PointLight] {
+        &[]
+    }
+    /// Simulation seconds, unchanged during pause, readback or device creation.
+    fn time(&self) -> f32 {
+        0.0
+    }
+    fn overlay(&self) -> Overlay {
+        Overlay::default()
+    }
+    /// Only the host consumes this slice, exactly once after each executed tick.
+    fn sounds(&self) -> &[Cue] {
+        &[]
+    }
 }

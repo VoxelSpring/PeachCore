@@ -13,6 +13,10 @@ def chunk(tag, data):
 
 def read(name, width):
     pixels = (ROOT / f"{name}.rgba").read_bytes()
+    return write_png(name, pixels, width)
+
+
+def write_png(name, pixels, width):
     stride = width * 4
     assert len(pixels) == stride * HEIGHT, f"invalid {name} buffer size"
     lines = [pixels[i:i + stride] for i in range(0, len(pixels), stride)]

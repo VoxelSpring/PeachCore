@@ -1,0 +1,15 @@
+[package]
+name = "peach"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+peach-client.workspace = true
+peach-core.workspace = true
+range = { path = "../../samples/range" }
+range-rules = { path = "../../samples/range-rules" }
+sprout = { path = "../../samples/sprout" }
+serde_json = "=1.0.145"

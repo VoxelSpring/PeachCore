@@ -1,24 +1,46 @@
-# A live process alone does not prove that the swap chain presented a frame.
+# A running process alone does not prove that the swap chain presented a frame.
 $ErrorActionPreference = 'Stop'
-$log = Join-Path $env:RUNNER_TEMP 'sprout-stderr.log'
+$PSNativeCommandUseErrorActionPreference = $true
 $package = (Resolve-Path -LiteralPath './artifacts/windows-x64').Path
-$client = Start-Process -FilePath (Join-Path $package 'sprout.exe') -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardError $log
-try {
-    $deadline = [DateTime]::UtcNow.AddSeconds(60)
-    while (!$client.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-        $client.Refresh()
-        if ($client.MainWindowHandle -ne 0 -and (Select-String -Path $log -Pattern '^PeachCore first frame presented:' -Quiet)) {
-            if (!$client.CloseMainWindow() -or !$client.WaitForExit(15000) -or $client.ExitCode -ne 0) {
-                throw 'The client failed to shut down cleanly'
+
+function Test-PeachPreviewWindow([string]$Name) {
+    $log = Join-Path $env:RUNNER_TEMP "$Name-stderr.log"
+    $client = Start-Process -FilePath (Join-Path $package "$Name.exe") -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardError $log
+    try {
+        $deadline = [DateTime]::UtcNow.AddSeconds(60)
+        while (!$client.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+            $client.Refresh()
+            if ($client.MainWindowHandle -ne 0 -and (Select-String -LiteralPath $log -Pattern '^PeachCore first frame presented:' -Quiet)) {
+                if (!$client.CloseMainWindow() -or !$client.WaitForExit(15000) -or $client.ExitCode -ne 0) {
+                    throw "$Name failed to shut down cleanly"
+                }
+                Write-Output "$Name opened, presented and closed successfully"
+                return
             }
-            Write-Output 'Windows window opened, presented and closed successfully'
-            return
+            Start-Sleep -Milliseconds 200
         }
-        Start-Sleep -Milliseconds 200
+        throw "$Name failed to present a frame in a native window"
+    } finally {
+        if (!$client.HasExited) { $client.Kill() }
+        $client.Dispose()
+        Get-Content -LiteralPath $log
     }
-    throw 'The client failed to present a frame in a native window'
+}
+
+foreach ($name in 'sprout', 'range') { Test-PeachPreviewWindow $name }
+Push-Location -LiteralPath $package
+try {
+    ./peach.exe check content
+    ./peach.exe replay bridge-lamp.json | Out-Null
+    ./peach.exe replay range | Out-Null
+    $info = ./peach.exe describe | ConvertFrom-Json
+    if ($info.commit -ne $env:GITHUB_SHA) { throw 'The packaged tool was built from another revision' }
+    foreach ($entry in Get-Content -LiteralPath 'SHA256SUMS.txt') {
+        $expected, $file = $entry -split '  ', 2
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
+            throw "Package checksum mismatch for $file"
+        }
+    }
 } finally {
-    if (!$client.HasExited) { $client.Kill() }
-    $client.Dispose()
-    Get-Content -LiteralPath $log
+    Pop-Location
 }

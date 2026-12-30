@@ -1,0 +1,86 @@
+use super::{Hud, font, layout::Kind};
+use std::{collections::BTreeSet, fmt::Write};
+
+// Game-provided text can contain quotes, line breaks or control characters.
+fn quoted(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\n' => out.push_str("\\n"),
+            '\0'..='\u{1f}' => write!(out, "\\u{:04x}", c as u32).unwrap(),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+impl Hud {
+    /// Snapshot of the actual layout in logical units. Bounds are [left, top, width, height].
+    pub fn layout_json(&self, width: u32, height: u32) -> String {
+        let size = Self::extent(width, height);
+        let area = self.area(size);
+        let nodes = self.layout(size);
+        let mut missing = BTreeSet::new();
+        let mut overlaps = Vec::new();
+        let mut controls = Vec::new();
+        for (i, node) in nodes.iter().enumerate() {
+            let role = match node.kind {
+                Kind::Button | Kind::Pause => "button",
+                Kind::Slider => "slider",
+                Kind::Stick => "joystick",
+                Kind::Status => "status",
+                Kind::Reticle => "reticle",
+                Kind::Title => "heading",
+                Kind::Label => "label",
+                Kind::Swatch(_) => "swatch",
+            };
+            if node.action.is_some() {
+                for other in &nodes[..i] {
+                    let distance = (node.center - other.center).abs();
+                    if other.action.is_some()
+                        && distance.cmplt((node.size + other.size) * 0.5).all()
+                    {
+                        overlaps.push(format!(r#"["{}","{}"]"#, other.id, node.id));
+                    }
+                }
+            }
+            missing.extend(node.label.chars().filter(|&c| font::glyph(c).is_none()));
+            let p = node.center - node.size * 0.5;
+            let focus_index = self
+                .focus_order()
+                .iter()
+                .position(|&c| Some(c) == node.action);
+            controls.push(format!(
+                r#"{{"id":"{}","role":"{role}","label":{},"bounds":[{},{},{},{}],"interactive":{},"focused":{},"focus_index":{}}}"#,
+                node.id, quoted(&node.label), p.x, p.y, node.size.x, node.size.y,
+                node.action.is_some(), node.action == Some(self.focused()),
+                focus_index.map_or_else(|| "null".to_owned(), |i| i.to_string())
+            ));
+        }
+        let glyphs = missing
+            .into_iter()
+            .map(|c| quoted(&c.to_string()))
+            .collect::<Vec<_>>();
+        format!(
+            r#"{{"schema":"peach.hud/1","font":"peach-grid-11/2","width":{width},"height":{height},"logical":[{},{}],"safe":[{},{},{},{}],"touch":{},"paused":{},"first_person":{},"low_quality":{},"controls":[{}],"missing_glyphs":[{}],"overlaps":[{}]}}"#,
+            size.x,
+            size.y,
+            area.min.x,
+            area.min.y,
+            area.max.x,
+            area.max.y,
+            self.touch,
+            self.paused,
+            self.first_person,
+            self.low_quality,
+            controls.join(","),
+            glyphs.join(","),
+            overlaps.join(",")
+        )
+    }
+}

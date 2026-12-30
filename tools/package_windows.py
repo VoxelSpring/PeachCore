@@ -58,22 +58,44 @@ def main():
         notices = dependency_notices(messages, rust_docs)
 
     PAYLOAD.mkdir(parents=True)
-    shutil.copyfile(ROOT / "target/release/sprout.exe", PAYLOAD / "sprout.exe")
+    for client in ("sprout.exe", "range.exe", "peach.exe"):
+        shutil.copyfile(ROOT / "target/release" / client, PAYLOAD / client)
+    shutil.copytree(ROOT / "samples/sprout/content", PAYLOAD / "content")
+    shutil.copyfile(ROOT / "tools/peach/cases/bridge-lamp.json", PAYLOAD / "bridge-lamp.json")
     shutil.copyfile(ROOT / "LICENSE", PAYLOAD / "LICENSE.txt")
     shutil.copyfile(rust_docs / "COPYRIGHT-library.html", PAYLOAD / "RUST-LIBRARY.html")
     (PAYLOAD / "THIRD-PARTY.txt").write_text(notices, encoding="utf-8")
-    (PAYLOAD / "README.txt").write_text(f"""桃核引擎 · 桃溪   |   Windows x64 · DX12   |   {date}
+    (PAYLOAD / "README.txt").write_text(fr"""桃核引擎 · 桃溪与水闸校准   |   Windows x64 · DX12   |   {date}
 
-解压后打开 sprout.exe 进入自由观察模式。建议使用支持 DirectX 12 的显卡。
-WASD 移动，Q 下降，E 上升。按住鼠标左键拖动转向，R 复位镜头。
-Esc 或右上角按钮打开设置。拖动滑杆调整灵敏度，Esc 或“返回”继续。
+桃溪 · sprout.exe
+按 F2 直达西灯，再按 F 熄灯或点亮。F1 看全景，F3 看水线，F4 看桥板。
+可用 WASD 移动，Q 下降，E 上升。按住鼠标左键拖动转向，R 复位镜头。
+
+水闸校准 · range.exe
+点击一次捕获鼠标。用 WASD 移动、空格跳跃、左键射击、右键瞄准、Q 切换自动或三连发。
+先向侧面移动绕过木挡板，命中固定靶。按 R 换弹后命中移动靶三次，按回车重试。
+
+Esc 或右上角按钮打开设置。用 Tab 和方向键调整选项，Esc 返回。触屏可直接点按动作键。
+设置按程序独立保存在 %LOCALAPPDATA%\PeachCore。建议使用支持 DirectX 12 的显卡。
+
+开发工具 · 在解压目录用 PowerShell 运行
+.\peach.exe describe
+.\peach.exe inspect taoxi/lamp/west
+.\peach.exe replay bridge-lamp.json
+.\peach.exe replay range
+.\peach.exe check content
+.\sprout.exe --content content
+.\peach.exe new fps MyRange
+编辑 content/taoxi.scene，将 amber.palette 换成 plum.palette。检查通过后带 --content 参数打开桃溪。
+直接打开 sprout.exe 始终使用内置素材。创建新项目后请阅读项目许可，并保留源码与许可声明。
 
 这是未签名的预览构建。许可见 LICENSE.txt。第三方声明见 THIRD-PARTY.txt 和 RUST-LIBRARY.html。
 完整源码与变更记录
 {source}
 """, encoding="utf-8-sig")
-    files = sorted(PAYLOAD.iterdir())
-    sums = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files]
+    files = sorted(p for p in PAYLOAD.rglob("*") if p.is_file())
+    sums = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(PAYLOAD).as_posix()}\n"
+            for p in files]
     (PAYLOAD / "SHA256SUMS.txt").write_text("".join(sums), encoding="ascii")
     print("".join(sums))
 

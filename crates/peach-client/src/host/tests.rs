@@ -1,0 +1,397 @@
+use super::*;
+use crate::Cuboid;
+use glam::Vec3;
+use peach_core::{Input, Tick};
+
+#[derive(Default)]
+struct TestGame {
+    resets: usize,
+    fps: bool,
+    view: u8,
+    overlay: crate::Overlay,
+}
+impl Game for TestGame {
+    fn first_person(&self) -> bool {
+        self.fps
+    }
+    fn select_view(&mut self, index: u8) -> bool {
+        if self.fps {
+            return false;
+        }
+        self.view = index;
+        true
+    }
+    fn overlay(&self) -> crate::Overlay {
+        self.overlay
+    }
+    fn scenery(&self) -> &[Cuboid] {
+        &[]
+    }
+    fn tick(&mut self, _: Tick<'_>) {}
+    fn camera(&self) -> Camera {
+        Camera {
+            eye: Vec3::X * self.view as f32,
+            yaw: 0.,
+            pitch: 0.,
+            vertical_fov: 1.,
+        }
+    }
+    fn reset_view(&mut self) {
+        self.resets += 1;
+    }
+}
+fn host() -> Host<TestGame> {
+    let mut host = Host::new(TestGame::default());
+    host.focus(true);
+    host
+}
+fn fps() -> Host<TestGame> {
+    let mut host = Host::new(TestGame {
+        fps: true,
+        ..TestGame::default()
+    });
+    host.focus(true);
+    host.sync_overlay();
+    host
+}
+fn input(host: &mut Host<TestGame>, milliseconds: u64) -> Input {
+    let mut input = Input::default();
+    host.clock.advance(
+        host.origin.elapsed() + Duration::from_millis(milliseconds),
+        |step| {
+            let look = input.look;
+            let mut edges = std::mem::take(&mut input.edges);
+            input = step.input.clone();
+            input.look += look;
+            edges.append(&mut input.edges);
+            input.edges = edges;
+        },
+    );
+    input
+}
+const SIZE: Vec2 = Vec2::new(640., 360.);
+
+#[test]
+fn held_keys_release_and_focus_discards_stale_input() {
+    let mut host = host();
+    host.key(KeyCode::KeyW, true);
+    assert!(input(&mut host, 20).held(Button::Forward));
+    assert!(input(&mut host, 40).held(Button::Forward));
+    host.key(KeyCode::KeyW, false);
+    assert!(!input(&mut host, 60).held(Button::Forward));
+    host.key(KeyCode::KeyW, true);
+    host.focus(false);
+    host.key(KeyCode::KeyD, true);
+    host.focus(true);
+    assert_eq!(input(&mut host, 20).movement(), Vec2::ZERO);
+}
+
+#[test]
+fn two_fingers_keep_independent_stick_and_look_ownership() {
+    let mut host = host();
+    let center = Hud::stick_center(SIZE);
+    let look = Vec2::new(450., 170.);
+    host.pointer(
+        Pointer::Touch(1),
+        TouchPhase::Started,
+        center + Vec2::X * 20.,
+        SIZE,
+    );
+    host.pointer(Pointer::Touch(2), TouchPhase::Started, look, SIZE);
+    host.pointer(
+        Pointer::Touch(2),
+        TouchPhase::Moved,
+        look + Vec2::X * 10.,
+        SIZE,
+    );
+    let state = input(&mut host, 20);
+    assert!(state.movement().x > 0.);
+    assert!(state.look.x > 0.);
+    host.pointer(Pointer::Touch(2), TouchPhase::Ended, look, SIZE);
+    assert!(input(&mut host, 40).movement().x > 0.);
+    host.pointer(Pointer::Touch(1), TouchPhase::Cancelled, center, SIZE);
+    assert_eq!(input(&mut host, 60).movement(), Vec2::ZERO);
+    assert!(host.look.is_none());
+    assert!(host.touches.is_empty());
+}
+
+#[test]
+fn closing_menu_consumes_touch_and_emulated_mouse() {
+    let mut host = host();
+    host.key(KeyCode::Escape, true);
+    host.pointer(
+        Pointer::Touch(1),
+        TouchPhase::Started,
+        SIZE * 0.5 + Vec2::new(56., 59.),
+        SIZE,
+    );
+    assert!(!host.hud.paused);
+    host.pointer(Pointer::Touch(1), TouchPhase::Moved, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Touch(1), TouchPhase::Ended, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Mouse, TouchPhase::Started, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Mouse, TouchPhase::Moved, Vec2::splat(20.), SIZE);
+    assert!(host.look.is_none());
+    assert_eq!(input(&mut host, 20).look, Vec2::ZERO);
+}
+
+#[test]
+fn pause_and_resume_clear_held_keys_pending_motion_and_time() {
+    let mut host = host();
+    host.key(KeyCode::KeyW, true);
+    host.pointer(Pointer::Mouse, TouchPhase::Started, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Mouse, TouchPhase::Moved, Vec2::splat(20.), SIZE);
+    host.key(KeyCode::Escape, true);
+    host.key(KeyCode::KeyD, true);
+    host.key(KeyCode::Escape, true);
+    let state = input(&mut host, 20);
+    assert_eq!(state.movement(), Vec2::ZERO);
+    assert_eq!(state.look, Vec2::ZERO);
+    host.key(KeyCode::KeyW, true);
+    assert!(input(&mut host, 40).held(Button::Forward));
+    host.suspend();
+    host.focus(true);
+    assert_eq!(input(&mut host, 20).movement(), Vec2::ZERO);
+}
+
+#[test]
+fn paused_overlay_slider_and_reset_never_move_the_game() {
+    let mut host = host();
+    host.toggle_menu();
+    host.pointer(Pointer::Touch(1), TouchPhase::Started, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Touch(1), TouchPhase::Moved, Vec2::splat(40.), SIZE);
+    assert!(host.look.is_none());
+    assert!(host.stick.is_none());
+    let slider = SIZE * 0.5 + Vec2::Y * 2.;
+    host.pointer(Pointer::Touch(2), TouchPhase::Started, slider, SIZE);
+    host.pointer(
+        Pointer::Touch(2),
+        TouchPhase::Moved,
+        slider + Vec2::X * 200.,
+        SIZE,
+    );
+    assert_eq!(host.hud.sensitivity, 1.5);
+    host.pointer(Pointer::Touch(2), TouchPhase::Ended, slider, SIZE);
+    assert!(host.slider.is_none());
+    host.pointer(
+        Pointer::Touch(3),
+        TouchPhase::Started,
+        SIZE * 0.5 + Vec2::new(-56., 59.),
+        SIZE,
+    );
+    assert_eq!(host.game.resets, 1);
+    // Reset affects the view, not the device preferences.
+    assert_eq!(host.hud.sensitivity, 1.5);
+    assert!(host.hud.paused);
+    let state = input(&mut host, 20);
+    assert_eq!(state.look, Vec2::ZERO);
+    assert_eq!(state.movement(), Vec2::ZERO);
+}
+
+#[test]
+fn keyboard_interaction_is_edge_driven_and_ignores_paused_or_stale_actions() {
+    let mut host = host();
+    host.game.overlay.interact = Some("熄灭");
+    host.sync_overlay();
+    assert_eq!(host.hud.overlay.interact, Some("熄灭"));
+    host.key(KeyCode::KeyF, true);
+    assert_eq!(input(&mut host, 20).edges, [(Button::Interact, true)]);
+    for i in 2..=30 {
+        host.key(KeyCode::KeyF, true);
+        let held = input(&mut host, i * 20);
+        assert!(held.held(Button::Interact));
+        assert!(held.edges.is_empty());
+    }
+    host.key(KeyCode::KeyF, false);
+    host.key(KeyCode::KeyF, true);
+    assert_eq!(
+        input(&mut host, 640).edges,
+        [(Button::Interact, false), (Button::Interact, true)]
+    );
+    host.key(KeyCode::Escape, true);
+    assert_eq!(host.hud.overlay.interact, None);
+    host.key(KeyCode::KeyF, true);
+    host.key(KeyCode::Escape, true);
+    assert_eq!(input(&mut host, 20), Input::default());
+    host.key(KeyCode::KeyF, true);
+    host.focus(false);
+    host.sync_overlay();
+    assert_eq!(host.hud.overlay.interact, None);
+    host.key(KeyCode::KeyF, true);
+    host.focus(true);
+    assert_eq!(input(&mut host, 20), Input::default());
+}
+
+#[test]
+fn interaction_button_releases_even_when_the_prompt_disappears() {
+    let mut host = host();
+    let action = SIZE - Vec2::new(80., 66.);
+    host.game.overlay.interact = Some("点亮");
+    host.sync_overlay();
+    host.pointer(Pointer::Touch(1), TouchPhase::Started, action, SIZE);
+    host.key(KeyCode::KeyF, true);
+    host.key(KeyCode::KeyF, false);
+    let held = input(&mut host, 20);
+    assert_eq!(held.edges, [(Button::Interact, true)]);
+    assert!(held.held(Button::Interact));
+    host.game.overlay.interact = None;
+    host.sync_overlay();
+    host.pointer(Pointer::Touch(1), TouchPhase::Ended, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Mouse, TouchPhase::Started, action, SIZE);
+    assert_eq!(input(&mut host, 40).edges, [(Button::Interact, false)]);
+    assert!(host.look.is_none());
+}
+
+#[test]
+fn camera_presets_are_discrete_and_suppressed_by_menus() {
+    let mut host = host();
+    for (i, key) in [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4]
+        .into_iter()
+        .enumerate()
+    {
+        host.key(KeyCode::KeyW, true);
+        host.key(key, true);
+        assert_eq!(host.game.view, i as u8 + 1);
+        assert_eq!(host.previous, host.game.camera());
+        assert_eq!(input(&mut host, 20), Input::default());
+    }
+    host.toggle_menu();
+    host.key(KeyCode::F2, true);
+    assert_eq!(host.game.view, 4);
+}
+
+#[test]
+fn menu_focus_and_drag_survive_input_changes_but_release_on_focus_loss() {
+    let mut host = host();
+    host.toggle_menu();
+    host.key(KeyCode::ArrowRight, true);
+    assert!(host.hud.sensitivity > 1.);
+    host.key(KeyCode::Tab, true);
+    assert_eq!(host.hud.focused(), Control::Quality);
+    host.key(KeyCode::Enter, true);
+    assert!(host.hud.low_quality);
+    host.key(KeyCode::ArrowDown, true);
+    host.key(KeyCode::Enter, true);
+    assert!(host.hud.reduced_motion);
+    host.key(KeyCode::Tab, true);
+    host.key(KeyCode::ArrowRight, true);
+    assert!(host.hud.ui_scale > 1.);
+    let slider = SIZE * 0.5 + Vec2::Y * 2.;
+    host.pointer(Pointer::Mouse, TouchPhase::Started, slider, SIZE);
+    host.pointer(
+        Pointer::Mouse,
+        TouchPhase::Moved,
+        slider - Vec2::X * 190.,
+        SIZE,
+    );
+    assert_eq!(host.hud.sensitivity, 0.5);
+    host.focus(false);
+    host.focus(true);
+    host.pointer(Pointer::Mouse, TouchPhase::Moved, slider, SIZE * 1.5);
+    assert_eq!(host.hud.sensitivity, 0.5);
+    assert_eq!(host.hud.focused(), Control::Slider);
+    host.toggle_menu();
+    assert_eq!(input(&mut host, 20), Input::default());
+}
+
+#[test]
+fn first_person_bindings_replace_flight_and_look_only_while_captured() {
+    let mut host = fps();
+    assert!(host.hud.cursor_free);
+    host.relative_motion(Vec2::splat(100.));
+    // No actual window: the capture attempt fails and cannot deliver a shot.
+    host.pointer(Pointer::Mouse, TouchPhase::Started, SIZE * 0.5, SIZE);
+    assert_eq!(input(&mut host, 20), Input::default());
+    host.captured = true;
+    host.relative_motion(Vec2::new(20., -30.));
+    host.pointer(Pointer::Mouse, TouchPhase::Started, SIZE * 0.5, SIZE);
+    host.pointer(Pointer::RightMouse, TouchPhase::Started, SIZE * 0.5, SIZE);
+    host.key(KeyCode::KeyR, true);
+    host.key(KeyCode::KeyQ, true);
+    host.key(KeyCode::Space, true);
+    let state = input(&mut host, 40);
+    assert!(state.look.x > 0. && state.look.y < 0.);
+    for button in [
+        Button::Primary,
+        Button::Secondary,
+        Button::Reload,
+        Button::SwitchWeapon,
+        Button::Jump,
+    ] {
+        assert!(state.pressed(button));
+    }
+    assert!(!state.held(Button::Down));
+    assert_eq!(host.game.resets, 0);
+    host.toggle_menu();
+    assert!(!host.captured);
+    host.relative_motion(Vec2::splat(500.));
+    host.pointer(
+        Pointer::Mouse,
+        TouchPhase::Started,
+        SIZE * 0.5 + Vec2::new(56., 59.),
+        SIZE,
+    );
+    assert!(!host.hud.paused);
+    assert_eq!(input(&mut host, 20), Input::default());
+}
+
+#[test]
+fn touch_fire_and_jump_have_independent_owners_and_cancel_safely() {
+    let mut host = fps();
+    let fire = SIZE - Vec2::new(44., 98.);
+    let jump = SIZE - Vec2::new(44., 42.);
+    host.pointer(Pointer::Touch(1), TouchPhase::Started, fire, SIZE);
+    host.pointer(Pointer::Touch(2), TouchPhase::Started, jump, SIZE);
+    host.pointer(Pointer::Touch(2), TouchPhase::Ended, fire, SIZE);
+    let state = input(&mut host, 20);
+    assert!(state.held(Button::Primary));
+    assert!(state.pressed(Button::Jump));
+    assert!(!state.held(Button::Jump));
+    host.pointer(
+        Pointer::Touch(1),
+        TouchPhase::Cancelled,
+        Vec2::splat(f32::NAN),
+        SIZE,
+    );
+    assert!(!input(&mut host, 40).held(Button::Primary));
+}
+
+#[test]
+fn results_consume_retry_and_require_release_before_the_next_shot() {
+    let mut host = fps();
+    host.captured = true;
+    host.pointer(Pointer::Mouse, TouchPhase::Started, Vec2::ZERO, SIZE);
+    host.game.overlay.results = Some(crate::Results::default());
+    host.sync_overlay();
+    assert!(!host.captured);
+    host.key(KeyCode::Enter, true);
+    assert_eq!(input(&mut host, 20).edges, [(Button::Retry, true)]);
+    host.game.overlay.results = None;
+    host.sync_overlay();
+    host.captured = true;
+    host.pointer(Pointer::Mouse, TouchPhase::Started, Vec2::ZERO, SIZE);
+    assert_eq!(input(&mut host, 20), Input::default());
+    host.key(KeyCode::Enter, false);
+    host.pointer(Pointer::Mouse, TouchPhase::Ended, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Mouse, TouchPhase::Started, Vec2::ZERO, SIZE);
+    assert!(input(&mut host, 40).pressed(Button::Primary));
+}
+
+#[test]
+fn switching_from_drag_to_touch_keeps_the_keyboard_owner() {
+    let mut host = host();
+    host.game.overlay.interact = Some("熄灭");
+    host.sync_overlay();
+    host.key(KeyCode::KeyF, true);
+    host.pointer(Pointer::Mouse, TouchPhase::Started, SIZE * 0.5, SIZE);
+    assert!(input(&mut host, 20).pressed(Button::Interact));
+    assert!(host.look.is_some());
+    let action = SIZE - Vec2::new(80., 66.);
+    host.pointer(Pointer::Touch(2), TouchPhase::Started, action, SIZE);
+    assert!(host.look.is_none());
+    host.pointer(Pointer::Touch(2), TouchPhase::Ended, action, SIZE);
+    let state = input(&mut host, 40);
+    assert!(state.edges.is_empty());
+    assert!(state.held(Button::Interact));
+    host.key(KeyCode::KeyF, false);
+    assert_eq!(input(&mut host, 60).edges, [(Button::Interact, false)]);
+}

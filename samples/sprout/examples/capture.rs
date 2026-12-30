@@ -1,4 +1,4 @@
-use peach_client::{Game, Hud, Result, capture};
+use peach_client::{Game, Hud, Offscreen, Result};
 use sprout::Valley;
 
 fn main() -> Result<()> {
@@ -12,7 +12,8 @@ fn main() -> Result<()> {
     ] {
         hud.touch = touch;
         hud.paused = paused;
-        let bytes = capture(world.scenery(), world.camera(), &hud, width, 720)?;
+        hud.overlay = world.overlay();
+        let bytes = Offscreen::new(&world, width, 720)?.frame(&world, world.camera(), &hud)?;
         std::fs::write(format!("artifacts/{name}.rgba"), bytes)?;
     }
     Ok(())

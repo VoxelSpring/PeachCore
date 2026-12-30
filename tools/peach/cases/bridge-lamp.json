@@ -1,0 +1,19 @@
+{
+  "schema": "peach.case/1",
+  "case": "taoxi.west-lamp.toggle",
+  "scene": "taoxi/w1",
+  "object_key": "taoxi/lamp/west",
+  "camera": {"eye_m": [-3.87, 2.64, -1.64], "yaw_rad": 0, "pitch_rad": 0},
+  "initial": {"lit": true},
+  "actions": [
+    {"tick": 0, "action": "interact", "down": true},
+    {"tick": 30, "action": "interact", "down": false},
+    {"tick": 31, "action": "interact", "down": true}
+  ],
+  "expect": [
+    {"tick": 0, "lit": false, "toggle_count": 1},
+    {"tick": 29, "lit": false, "toggle_count": 1},
+    {"tick": 30, "lit": false, "toggle_count": 1},
+    {"tick": 31, "lit": true, "toggle_count": 2}
+  ]
+}

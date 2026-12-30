@@ -1,10 +1,36 @@
-use crate::{Cuboid, Hud, Result};
+//! Shared rendering path for windows and headless regression captures.
+mod geometry;
+mod passes;
+mod readback;
+
+use crate::{Game, Hud, Result};
 use bytemuck::{Pod, Zeroable};
+use geometry::Geometry;
+use passes::{Passes, SUN, Targets, color_attachment, depth_attachment, light_matrix};
 use peach_core::Camera;
-use wgpu::{util::DeviceExt, *};
+use readback::Timer;
+pub use readback::{Offscreen, capture};
+use std::time::Instant;
+use wgpu::*;
+
+/// Counts are cumulative for one graphics device. The initial upload of the
+/// vertex, index and static box buffers counts as one complete scene upload.
+/// Dynamic uploads count changed instance slots, excluding uniforms and UI.
+#[derive(Default, Debug, Clone, Copy)]
+pub struct RenderStats {
+    pub static_uploads: u64,
+    pub static_bytes: u64,
+    pub dynamic_uploads: u64,
+    pub dynamic_bytes: u64,
+    pub frames: u64,
+    /// Most recent GPU interval, excluding readback. None if unsupported.
+    pub gpu_ms: Option<f64>,
+    /// Most recent elapsed time, including waiting for pixels in Offscreen.
+    pub frame_ms: f64,
+}
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub(crate) struct InstanceData {
     pub center: [f32; 4],
     pub size: [f32; 4],
@@ -28,20 +54,22 @@ pub(crate) fn linear(srgb: [u8; 3], alpha: f32) -> [f32; 4] {
 struct View {
     vp: [f32; 16],
     inverse_vp: [f32; 16],
+    shadows: [[f32; 16]; 2],
     eye: [f32; 4],
     viewport: [f32; 4],
+    sun: [f32; 4],
+    lights: [[f32; 4]; 4],
+    colors: [[f32; 4]; 4],
 }
 
 pub(crate) struct Gpu {
     pub device: Device,
     pub queue: Queue,
-    pipeline: RenderPipeline,
-    view: Buffer,
-    bindings: BindGroup,
-    scenery: Buffer,
-    count: u32,
-    overlay: Buffer,
-    depth: TextureView,
+    geometry: Geometry,
+    passes: Passes,
+    targets: Targets,
+    timer: Option<Timer>,
+    stats: RenderStats,
     format: TextureFormat,
     size: Extent3d,
 }
@@ -74,240 +102,133 @@ pub(crate) fn adapter(instance: &Instance, surface: Option<&Surface<'_>>) -> Res
     Ok(adapter)
 }
 
-fn depth(device: &Device, size: Extent3d) -> TextureView {
-    texture(
-        device,
-        size,
-        TextureFormat::Depth24Plus,
-        TextureUsages::RENDER_ATTACHMENT,
-    )
-    .create_view(&Default::default())
-}
-
 impl Gpu {
     pub fn new(
         adapter: &Adapter,
         format: TextureFormat,
         width: u32,
         height: u32,
-        objects: &[Cuboid],
+        game: &impl Game,
     ) -> Result<Self> {
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&DeviceDescriptor::default()))?;
-        let shader = device.create_shader_module(include_wgsl!("scene.wgsl"));
-        let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
-            label: Some("PeachCore forward"),
-            layout: None,
-            vertex: VertexState {
-                module: &shader,
-                entry_point: Some("vertex"),
-                compilation_options: Default::default(),
-                buffers: &[Some(VertexBufferLayout {
-                    array_stride: size_of::<InstanceData>() as u64,
-                    step_mode: VertexStepMode::Instance,
-                    attributes: &vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4],
-                })],
-            },
-            primitive: Default::default(),
-            depth_stencil: Some(DepthStencilState {
-                format: TextureFormat::Depth24Plus,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(CompareFunction::LessEqual),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            fragment: Some(FragmentState {
-                module: &shader,
-                entry_point: Some("fragment"),
-                compilation_options: Default::default(),
-                targets: &[Some(ColorTargetState {
-                    format,
-                    blend: Some(BlendState::ALPHA_BLENDING),
-                    write_mask: ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        let view = device.create_buffer(&BufferDescriptor {
-            label: Some("view"),
-            size: size_of::<View>() as u64,
-            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bindings = device.create_bind_group(&BindGroupDescriptor {
-            label: None,
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[BindGroupEntry {
-                binding: 0,
-                resource: view.as_entire_binding(),
-            }],
-        });
-        let mut data = Vec::with_capacity(objects.len() + 1);
-        data.push(InstanceData {
-            center: [0., 0., 0., 4.],
-            ..InstanceData::zeroed()
-        });
-        data.extend(objects.iter().map(|o| InstanceData {
-            center: o.center.extend(o.material as u8 as f32).to_array(),
-            size: o.size.extend(0.).to_array(),
-            color: linear(o.color, 1.),
-        }));
-        let scenery = device.create_buffer_init(&util::BufferInitDescriptor {
-            label: Some("sky and scenery"),
-            contents: bytemuck::cast_slice(&data),
-            usage: BufferUsages::VERTEX,
-        });
-        let overlay = device.create_buffer(&BufferDescriptor {
-            label: Some("HUD"),
-            size: 2048 * size_of::<InstanceData>() as u64,
-            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
+            required_features: adapter.features() & Features::TIMESTAMP_QUERY,
+            ..Default::default()
+        }))?;
+        let mut stats = RenderStats::default();
+        let geometry = Geometry::new(&device, game, &mut stats)?;
+        let passes = Passes::new(&device, format);
         let size = Extent3d {
             width,
             height,
             depth_or_array_layers: 1,
         };
-        let depth = depth(&device, size);
+        let targets = Targets::new(&device, size, format, &passes);
         Ok(Self {
             device,
             queue,
-            pipeline,
-            view,
-            bindings,
-            scenery,
-            count: data.len() as u32,
-            overlay,
-            depth,
+            geometry,
+            passes,
+            targets,
+            timer: None,
+            stats,
             format,
             size,
         })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
-        self.size.width = width;
-        self.size.height = height;
-        self.depth = depth(&self.device, self.size);
+        if self.size.width != width || self.size.height != height {
+            self.size.width = width;
+            self.size.height = height;
+            self.targets = Targets::new(&self.device, self.size, self.format, &self.passes);
+        }
     }
 
-    pub fn draw(&self, target: &TextureView, camera: Camera, hud: &Hud) {
+    pub fn draw(&mut self, target: &TextureView, camera: Camera, hud: &Hud, game: &impl Game) {
+        let start = Instant::now();
         let aspect = self.size.width as f32 / self.size.height as f32;
         let vp = camera.view_projection(aspect);
         let logical = Hud::extent(self.size.width, self.size.height);
-        let view = View {
+        let mut view = View {
             vp: vp.to_cols_array(),
             inverse_vp: vp.inverse().to_cols_array(),
-            eye: camera.eye.extend(1.).to_array(),
+            shadows: [16., 64.].map(|span| light_matrix(camera.eye, span)),
+            eye: camera.eye.extend(game.time()).to_array(),
             viewport: [
                 logical.x,
                 logical.y,
-                if self.format.has_srgb_suffix() {
-                    0.
-                } else {
-                    1.
-                },
-                0.,
+                f32::from(hud.low_quality as u8),
+                f32::from(hud.reduced_motion as u8),
             ],
+            sun: SUN.normalize().extend(0.).to_array(),
+            ..View::zeroed()
         };
+        for (i, light) in game.lights().iter().take(4).enumerate() {
+            view.lights[i] = light.position.extend(light.radius).to_array();
+            let [r, g, b] = light.color;
+            view.colors[i] = [r, g, b, 1.];
+        }
         self.queue
-            .write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
+            .write_buffer(&self.passes.view, 0, bytemuck::bytes_of(&view));
         let ui = hud.instances(logical);
-        self.queue
-            .write_buffer(&self.overlay, 0, bytemuck::cast_slice(&ui));
+        let moved = self
+            .geometry
+            .update(&self.device, &self.queue, game, &ui, &mut self.stats);
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.targets.opaque.render(
+            &mut encoder,
+            &self.queue,
+            &self.passes.depth,
+            &self.geometry,
+            view.vp,
+            self.timer.as_ref().map(Timer::start),
+        );
+        for (i, shadow) in self.passes.shadows.iter_mut().enumerate() {
+            if moved {
+                shadow.last = None;
+            }
+            if i == 0 && hud.low_quality {
+                continue;
+            }
+            if shadow.last != Some(view.shadows[i]) {
+                shadow.render(
+                    &mut encoder,
+                    &self.queue,
+                    &self.passes.depth,
+                    &self.geometry,
+                    view.shadows[i],
+                    None,
+                );
+            }
+        }
         {
+            let destination = self
+                .targets
+                .output
+                .as_ref()
+                .map_or(target, |out| &out.intermediate);
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-                color_attachments: &[Some(RenderPassColorAttachment {
-                    view: target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: Operations {
-                        load: LoadOp::Clear(Color::BLACK),
-                        store: StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
-                    view: &self.depth,
-                    depth_ops: Some(Operations {
-                        load: LoadOp::Clear(1.0),
-                        store: StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
+                label: Some("world and HUD"),
+                color_attachments: &[Some(color_attachment(destination))],
+                depth_stencil_attachment: Some(depth_attachment(
+                    &self.targets.depth,
+                    StoreOp::Discard,
+                )),
+                timestamp_writes: self.timer.as_ref().map(Timer::end),
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bindings, &[]);
-            pass.set_vertex_buffer(0, self.scenery.slice(..));
-            pass.draw(0..6, 0..1);
-            pass.draw(0..36, 1..self.count);
-            pass.set_vertex_buffer(0, self.overlay.slice(..));
-            pass.draw(0..6, 0..ui.len() as u32);
+            pass.set_pipeline(&self.passes.color);
+            pass.set_bind_group(0, &self.targets.bindings, &[]);
+            self.geometry.draw(&mut pass, true);
+        }
+        if let Some(out) = &self.targets.output {
+            out.render(&mut encoder, target);
+        }
+        if let Some(timer) = &self.timer {
+            timer.resolve(&mut encoder);
         }
         self.queue.submit([encoder.finish()]);
+        self.stats.frames += 1;
+        self.stats.frame_ms = start.elapsed().as_secs_f64() * 1000.;
     }
-}
-
-/// Render the normal game pass to unpadded RGBA8 sRGB pixels without a window.
-pub fn capture(
-    scene: &[Cuboid],
-    camera: Camera,
-    hud: &Hud,
-    width: u32,
-    height: u32,
-) -> Result<Vec<u8>> {
-    if width == 0 || height == 0 || width > 4096 || height > 4096 {
-        return Err("capture extent outside 1..=4096".into());
-    }
-    let adapter = adapter(&Instance::default(), None)?;
-    let gpu = Gpu::new(
-        &adapter,
-        TextureFormat::Rgba8UnormSrgb,
-        width,
-        height,
-        scene,
-    )?;
-    let output = texture(
-        &gpu.device,
-        gpu.size,
-        gpu.format,
-        TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
-    );
-    gpu.draw(&output.create_view(&Default::default()), camera, hud);
-    let row = width * 4;
-    let stride = row.next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
-    let buffer = gpu.device.create_buffer(&BufferDescriptor {
-        label: Some("readback"),
-        size: u64::from(stride) * u64::from(height),
-        usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    encoder.copy_texture_to_buffer(
-        output.as_image_copy(),
-        TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(stride),
-                rows_per_image: None,
-            },
-        },
-        gpu.size,
-    );
-    gpu.queue.submit([encoder.finish()]);
-    let (tx, rx) = std::sync::mpsc::channel();
-    buffer.slice(..).map_async(MapMode::Read, move |result| {
-        let _ = tx.send(result);
-    });
-    gpu.device.poll(PollType::wait_indefinitely())?;
-    rx.recv()??;
-    let mapped = buffer.slice(..).get_mapped_range()?;
-    let pixels = mapped
-        .chunks_exact(stride as usize)
-        .flat_map(|chunk| chunk[..row as usize].iter().copied())
-        .collect();
-    Ok(pixels)
 }

@@ -1,0 +1,13 @@
+[package]
+name = "range"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+glam.workspace = true
+peach-client.workspace = true
+peach-core.workspace = true
+range-rules = { path = "../range-rules" }

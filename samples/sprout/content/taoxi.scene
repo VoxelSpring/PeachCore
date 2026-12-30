@@ -1,0 +1,14 @@
+# PeachCore · LicenseRef-PeachCore-NC-1.0
+# Scene units are meters. Swap amber.palette for plum.palette to change the paper.
+scene taoxi/w2 1
+fixture taoxi/props/ferry_lamp models/ferry_lamp.mesh
+paper taoxi/materials/paper materials/amber.palette
+# tree <unique key> <x> <z> <scale> <crown width>
+tree taoxi/tree/landing -6.7 1.1 1.32 0.81
+tree taoxi/tree/bend 5.4 1.6 1.13 1.08
+tree taoxi/tree/orchard -7.9 -5.4 0.82 0.76
+tree taoxi/tree/east 6.9 -10 1.25 1.17
+tree taoxi/tree/far_west -7.3 -20 1.30 0.95
+tree taoxi/tree/far_east 7.5 -21 1.44 0.85
+tree taoxi/tree/gate_west -10 -25 1.18 1.2
+tree taoxi/tree/gate_east 10 -29 1.36 0.77
