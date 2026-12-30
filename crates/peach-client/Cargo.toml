@@ -6,6 +6,10 @@ rust-version.workspace = true
 license-file.workspace = true
 publish.workspace = true
 
+[features]
+# The multi-program Windows preview ships one fonts/ directory beside the executables.
+shared-fonts = []
+
 [dependencies]
 ab_glyph = "=0.2.33"
 peach-audio = { path = "../peach-audio" }

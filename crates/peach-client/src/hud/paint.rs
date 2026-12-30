@@ -4,8 +4,9 @@ use super::{
 };
 use crate::gpu::{InstanceData, linear};
 use font::{
-    GlyphAtlas, Weight,
-    Weight::{Body, Bold},
+    Face,
+    Face::{Body, Bold},
+    GlyphAtlas,
 };
 use glam::Vec2;
 use peach_core::Button;
@@ -34,7 +35,7 @@ impl Paint<'_> {
         em: f32,
         width: f32,
         color: [u8; 3],
-        weight: Weight,
+        weight: Face,
     ) {
         let density = self.density;
         let units = weight.width(text);

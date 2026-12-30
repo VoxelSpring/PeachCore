@@ -41,6 +41,11 @@ def typography():
     for first, repeat in [("lamp-after", "lamp-held"), ("water-paused", "water-paused-repeat")]:
         assert report(first)["stats"]["glyph_uploads"] == report(repeat)["stats"]["glyph_uploads"] > 0
     assert report("lamp-rebuilt")["stats"]["glyph_uploads"] > 0
+    assert controls("player-text")["objective"]["label"] == "王喆的招牌 · 龘龍𰻞麵\n𠮷野 桜 한글 Hello 🍑"
+    frame = rgba("player-text")
+    for y in (48, 82):
+        assert sum(frame[(row*1280+x)*4] > 220 for row in range(y, y+28)
+                   for x in range(58, 515)) > 300, "missing line of player text"
     return headings
 
 
@@ -186,7 +191,7 @@ def main():
     try:
         for frame in frames:
             ui = frame["layout"]
-            assert ui["font"] == "peach-sans-cn/1", frame["name"]
+            assert ui["font"] == "source-han-sans-sc/2.005" and ui["fallback"] == "noto-emoji/3.002", frame["name"]
             assert not ui["missing_glyphs"] and not ui["overlaps"], (frame["name"], ui)
             for control in ui["controls"]:
                 x, y, w, h = control["bounds"]

@@ -1,15 +1,12 @@
-# Peach Sans CN
+# 桃核随包字体
 
-桃溪和试射场共用这份简中可变字体。正文使用字重 500，标题、按钮和剩余弹量使用 660。客户端直接嵌入 TTF。字体文件独立适用 [SIL OFL 1.1](OFL.txt)，Windows 包随附原始版权和许可文本。
+客户端按下表顺序查找字形。两份字体均保留上游完整的可变字体文件，分别适用随附的 SIL OFL 1.1。打包时按 [SHA-256 清单](../../../tools/package_windows.py) 核对原件。
 
-## 来源与复现
+| 用途 | 文件和上游版本 | 版权与许可 |
+| --- | --- | --- |
+| 中日韩、拉丁字母和等宽数字 | [SourceHanSansSC-VF.ttf · Adobe 2.005R](https://github.com/adobe-fonts/source-han-sans/blob/2.005R/Variable/TTF/SourceHanSansSC-VF.ttf) | [Adobe](OFL-SourceHanSans.txt) |
+| 单色表情回退 | [NotoEmoji[wght].ttf · 3.002](https://github.com/google/fonts/blob/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf)，本地文件名为 NotoEmoji.ttf | [Google](OFL-NotoEmoji.txt) |
 
-原始文件来自 Adobe [思源黑体 2.005R](https://github.com/adobe-fonts/source-han-sans/tree/2.005R) 的 [SourceHanSansCN-VF.ttf](https://github.com/adobe-fonts/source-han-sans/blob/2.005R/Variable/TTF/Subset/SourceHanSansCN-VF.ttf)。[LICENSE.txt](https://github.com/adobe-fonts/source-han-sans/blob/2.005R/LICENSE.txt) 在此保留为 OFL.txt。派生字体已改名，保留字重轴、GB 2312 字符集、ASCII 和附加标点，移除纵排和复杂排版表。
+Windows 多程序预览包启用 `peach-client/shared-fonts`。请保留可执行文件旁的 `fonts` 目录，启动目录可任意选择。常规构建和 Android 直接嵌入相同的字体数据。正文使用字重 500，标题、按钮和剩余弹量使用 660。客户端按需栅格化，设备重建时从原字体重建图集。
 
-在仓库根目录使用 Python 3.14 和 fonttools 4.69.1 运行以下命令。脚本先检查原始文件的 SHA-256。平时构建直接读取仓库中的字体文件。
-
-```powershell
-python tools/subset_hud.py ./SourceHanSansCN-VF.ttf
-```
-
-当前子集含 7,643 个码位，SHA-256 为 `a3f9977b724216b162ceb351c6f1157e4ca32c9fa3b98ee6156a7ccc2fbe2e70`。添加文字后检查离屏帧的 `layout.missing_glyphs`。未收录的字符显示为方框，报告保留原字符。需要扩大字符集时修改 [裁剪脚本](../../../tools/subset_hud.py)，一并更新字体、校验值和覆盖测试。
+思源黑体的简中完整版包含 44,853 个码位，覆盖 U+4E00 到 U+9FFF 全段。离屏回归中的 `player-text.png` 展示简繁、扩展汉字、日韩文字、拉丁字母和表情混排。布局报告保留原始文字，两个字体均缺失的字符在 `layout.missing_glyphs` 列出，画面用方框提示。逐字符排版仍有局限，彩色表情、复杂组合序列和双向文本还需要专门的排版支持。

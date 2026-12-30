@@ -67,7 +67,7 @@ impl Hud {
             .map(|c| quoted(&c.to_string()))
             .collect::<Vec<_>>();
         format!(
-            r#"{{"schema":"peach.hud/1","font":"peach-sans-cn/1","width":{width},"height":{height},"logical":[{},{}],"safe":[{},{},{},{}],"touch":{},"paused":{},"first_person":{},"low_quality":{},"controls":[{}],"missing_glyphs":[{}],"overlaps":[{}]}}"#,
+            r#"{{"schema":"peach.hud/1","font":"source-han-sans-sc/2.005","fallback":"noto-emoji/3.002","width":{width},"height":{height},"logical":[{},{}],"safe":[{},{},{},{}],"touch":{},"paused":{},"first_person":{},"low_quality":{},"controls":[{}],"missing_glyphs":[{}],"overlaps":[{}]}}"#,
             size.x,
             size.y,
             area.min.x,

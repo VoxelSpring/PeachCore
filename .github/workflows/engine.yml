@@ -124,7 +124,7 @@ jobs:
 
       - name: Build both optimized Windows x64 clients and the inspection tool
         if: matrix.task == 'windows-release'
-        run: cargo build --locked --release -p sprout -p range -p peach --bins --message-format=json-render-diagnostics > "$env:RUNNER_TEMP/sprout-build.jsonl"
+        run: cargo build --locked --release -p sprout -p range -p peach -p peach-client --features peach-client/shared-fonts --bins --message-format=json-render-diagnostics > "$env:RUNNER_TEMP/sprout-build.jsonl"
       - name: Collect Windows preview, notices and checksums
         if: matrix.task == 'windows-release'
         run: python tools/package_windows.py "$env:RUNNER_TEMP/sprout-build.jsonl"

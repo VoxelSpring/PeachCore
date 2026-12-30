@@ -1,8 +1,8 @@
 use super::*;
 use crate::Results;
 use font::{
+    Face::{Body, Bold},
     GlyphAtlas,
-    Weight::{Body, Bold},
 };
 
 #[test]
@@ -186,15 +186,22 @@ fn font_diagnostics_and_calibration_chart_are_unambiguous() {
         assert!(font::supports(c), "{c}");
     }
     let mut ui = Hud::default();
-    ui.overlay.interact = Some("\"\n雪🦀");
+    ui.overlay.interact = Some("\"\n雪🦀𪚥");
     let report = ui.layout_json(1280, 720);
     assert!(report.contains(r#"\"\n雪"#));
-    assert!(report.contains(r#""missing_glyphs":["🦀"]"#));
-    assert!(report.contains(r#""font":"peach-sans-cn/1""#));
+    assert!(report.contains(r#""missing_glyphs":["𪚥"]"#));
+    assert!(report.contains(r#""font":"source-han-sans-sc/2.005""#));
+    assert!(report.contains(r#""fallback":"noto-emoji/3.002""#));
     let mut atlas = GlyphAtlas::default();
-    let fallback = atlas.mask(Body, '🦀', 32).unwrap();
+    let fallback = atlas.mask(Body, '𪚥', 32).unwrap();
     assert_eq!(fallback.origin, atlas.mask(Body, '□', 32).unwrap().origin);
-    assert!(atlas.uploads[0].coverage.contains(&255));
+    // A thin outline may cover only parts of pixels. Check the ink and hollow center.
+    let square = &atlas.uploads[0];
+    assert!(square.coverage.iter().filter(|&&v| v > 100).count() > 50);
+    assert_eq!(
+        square.coverage[((square.height / 2) * square.width + square.width / 2) as usize],
+        0
+    );
     ui.color_chart = true;
     let size = Hud::extent(1280, 720);
     let swatches = ui.instances(size, 2., &mut atlas);
@@ -202,6 +209,50 @@ fn font_diagnostics_and_calibration_chart_are_unambiguous() {
     assert_eq!(swatches.len(), SWATCHES.len());
     for (item, rgb) in swatches.iter().zip(SWATCHES) {
         assert_eq!(item.color, crate::gpu::linear(rgb, 1.));
+    }
+}
+
+#[test]
+fn player_text_uses_the_full_cjk_face_and_emoji_fallback() {
+    for c in '\u{4e00}'..='\u{9fff}' {
+        assert!(font::supports(c), "{c}");
+    }
+    let mut atlas = GlyphAtlas::default();
+    let sample = String::from("王喆龘龍𠮷𰻞麵櫻桃溪한글カナABC🍑😀🦀");
+    let mut origins = std::collections::HashSet::new();
+    for c in sample.chars() {
+        assert!(font::supports(c), "{c}");
+        let glyph = atlas.mask(Body, c, 32).unwrap();
+        assert!(origins.insert(glyph.origin), "{c}");
+        assert!(
+            atlas
+                .uploads
+                .last()
+                .unwrap()
+                .coverage
+                .iter()
+                .any(|&v| v > 100),
+            "{c}"
+        );
+    }
+}
+
+#[test]
+fn changing_player_text_recycles_atlas_cells_without_overwriting_visible_glyphs() {
+    let mut atlas = GlyphAtlas::default();
+    let mut last = None;
+    for page in 0..12 {
+        atlas.begin_frame();
+        let anchor = atlas.mask(Body, '桃', 32).unwrap().origin;
+        if let Some(previous) = last {
+            assert_eq!(anchor, previous);
+        }
+        last = Some(anchor);
+        let mut cells = std::collections::HashSet::from([anchor]);
+        for index in 0..32 {
+            let c = char::from_u32(0x4e00 + page * 32 + index).unwrap();
+            assert!(cells.insert(atlas.mask(Body, c, 32).unwrap().origin));
+        }
     }
 }
 

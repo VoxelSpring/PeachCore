@@ -39,6 +39,10 @@ impl<'a> Recorder<'a> {
     fn take(&mut self, game: &impl Game, name: &str) -> Result<()> {
         self.hud.overlay = game.overlay();
         self.hud.first_person = game.first_person();
+        self.capture_hud(game, name)
+    }
+
+    fn capture_hud(&mut self, game: &impl Game, name: &str) -> Result<()> {
         let camera = game.camera();
         let pixels = self.gpu.frame(game, camera, &self.hud)?;
         let stats = self.gpu.stats();
@@ -206,6 +210,9 @@ fn range(dir: &Path) -> Result<()> {
     let mut rec = Recorder::new(dir, &game, 1280)?;
     rec.take(&game, "range-spawn")?;
     rec.depth("range-spawn")?;
+    // Display a sample player message without changing the simulation or replay.
+    rec.hud.overlay.objective = "王喆的招牌 · 龘龍𰻞麵\n𠮷野 桜 한글 Hello 🍑";
+    rec.capture_hud(&game, "player-text")?;
     let trace = replay::train(|world, tick| {
         let name = match tick {
             0 => "range-cover",

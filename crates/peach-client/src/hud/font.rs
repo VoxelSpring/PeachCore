@@ -1,9 +1,29 @@
-//! One embedded face for layout, missing-glyph diagnostics and coverage masks.
+//! Layout, diagnostics and rendering share the same bundled fonts and fallback order.
 use ab_glyph::{Font, FontRef, GlyphId, VariableFont};
 use glam::Vec2;
 use std::{collections::HashMap, sync::LazyLock};
 
-const DATA: &[u8] = include_bytes!("../../fonts/PeachSansCN.ttf");
+#[cfg(not(all(windows, feature = "shared-fonts")))]
+fn font_data() -> [&'static [u8]; 2] {
+    [
+        include_bytes!("../../fonts/SourceHanSansSC-VF.ttf"),
+        include_bytes!("../../fonts/NotoEmoji.ttf"),
+    ]
+}
+
+#[cfg(all(windows, feature = "shared-fonts"))]
+fn font_data() -> [&'static [u8]; 2] {
+    static FILES: LazyLock<[Vec<u8>; 2]> = LazyLock::new(|| {
+        let exe = std::env::current_exe().expect("Windows executable path");
+        let dir = exe.parent().unwrap().join("fonts");
+        ["SourceHanSansSC-VF.ttf", "NotoEmoji.ttf"].map(|name| {
+            let path = dir.join(name);
+            std::fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
+        })
+    });
+    [&FILES[0], &FILES[1]]
+}
+
 const FALLBACK: char = '□';
 pub(crate) const ATLAS_SIZE: u32 = 1024;
 const CELL: u32 = 64;
@@ -11,16 +31,18 @@ const COLUMNS: u32 = ATLAS_SIZE / CELL;
 const CAPACITY: usize = (COLUMNS * COLUMNS) as usize;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Weight {
+pub(super) enum Face {
     Body,
     Bold,
+    Emoji,
 }
 
-impl Weight {
+impl Face {
     fn face(self) -> &'static FontRef<'static> {
-        static FACES: LazyLock<[FontRef<'static>; 2]> = LazyLock::new(|| {
-            [500., 660.].map(|weight| {
-                let mut font = FontRef::try_from_slice(DATA).expect("embedded Peach Sans CN");
+        static FACES: LazyLock<[FontRef<'static>; 3]> = LazyLock::new(|| {
+            let [text, emoji] = font_data();
+            [(text, 500.), (text, 660.), (emoji, 450.)].map(|(data, weight)| {
+                let mut font = FontRef::try_from_slice(data).expect("bundled HUD font");
                 assert!(font.set_variation(b"wght", weight));
                 font
             })
@@ -28,20 +50,28 @@ impl Weight {
         &FACES[self as usize]
     }
 
-    fn id(self, c: char) -> GlyphId {
-        let font = self.face();
-        let id = font.glyph_id(c);
-        if id.0 == 0 {
-            font.glyph_id(FALLBACK)
-        } else {
-            id
-        }
+    fn lookup(self, c: char) -> Option<(Self, GlyphId)> {
+        [self, Self::Emoji].into_iter().find_map(|face| {
+            let id = face.face().glyph_id(c);
+            (id.0 != 0).then_some((face, id))
+        })
+    }
+
+    fn resolve(self, c: char) -> (Self, GlyphId) {
+        self.lookup(c)
+            .unwrap_or_else(|| (self, self.face().glyph_id(FALLBACK)))
+    }
+
+    fn em_scale(self) -> f32 {
+        // Noto Emoji's 2600-unit advance is wider than its 2048-unit em.
+        if self == Self::Emoji { 0.84 } else { 1. }
     }
 
     // Advances in em. Both weights have tabular digits, including the decimal timer.
     pub(super) fn advance(self, c: char) -> f32 {
-        let font = self.face();
-        font.h_advance_unscaled(self.id(c)) / font.units_per_em().unwrap()
+        let (face, id) = self.resolve(c);
+        let font = face.face();
+        face.em_scale() * font.h_advance_unscaled(id) / font.units_per_em().unwrap()
     }
 
     pub(super) fn width(self, text: &str) -> f32 {
@@ -50,7 +80,7 @@ impl Weight {
 }
 
 pub(super) fn supports(c: char) -> bool {
-    c == '\n' || Weight::Body.face().glyph_id(c).0 != 0
+    c == '\n' || Face::Body.lookup(c).is_some()
 }
 
 // Prefer a word boundary for Latin text and allow a break between ideographs.
@@ -64,7 +94,7 @@ pub(super) fn wrap(text: &str, limit: f32) -> (&str, &str) {
         if c.is_whitespace() || ('\u{4e00}'..='\u{9fff}').contains(&c) {
             boundary = index;
         }
-        width += Weight::Body.advance(c);
+        width += Face::Body.advance(c);
         if width > limit && index > 0 {
             let at = if boundary == 0 { index } else { boundary };
             return (text[..at].trim_end(), text[at..].trim_start());
@@ -75,7 +105,7 @@ pub(super) fn wrap(text: &str, limit: f32) -> (&str, &str) {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {
-    weight: Weight,
+    face: Face,
     glyph: GlyphId,
     pixels: u32,
 }
@@ -122,19 +152,21 @@ impl GlyphAtlas {
         self.entries.remove(&oldest).map(|(mask, _)| mask.origin)
     }
 
-    pub(super) fn mask(&mut self, weight: Weight, c: char, pixels: u32) -> Option<Mask> {
+    pub(super) fn mask(&mut self, style: Face, c: char, pixels: u32) -> Option<Mask> {
+        let (face, glyph) = style.resolve(c);
         let key = Key {
-            weight,
-            glyph: weight.id(c),
+            face,
+            glyph,
             pixels,
         };
         if let Some((mask, stamp)) = self.entries.get_mut(&key) {
             *stamp = self.frame;
             return Some(*mask);
         }
-        let font = weight.face();
+        let font = face.face();
         // ab_glyph scales by ascent minus descent, while our sizes are ems.
-        let scale = pixels as f32 * font.height_unscaled() / font.units_per_em().unwrap();
+        let scale =
+            pixels as f32 * face.em_scale() * font.height_unscaled() / font.units_per_em().unwrap();
         let outline = font.outline_glyph(key.glyph.with_scale(scale))?;
         let bounds = outline.px_bounds();
         let width = bounds.width() as u32;
@@ -155,7 +187,13 @@ impl GlyphAtlas {
         });
         let mask = Mask {
             origin,
-            offset: Vec2::new(bounds.min.x, bounds.min.y),
+            offset: Vec2::new(bounds.min.x, bounds.min.y)
+                - Vec2::Y
+                    * if face == Face::Emoji {
+                        (pixels as f32 * 0.09).round()
+                    } else {
+                        0.
+                    },
             size: Vec2::new(width as f32, height as f32),
         };
         self.entries.insert(key, (mask, self.frame));
