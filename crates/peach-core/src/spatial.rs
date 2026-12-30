@@ -1,4 +1,4 @@
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Camera {
@@ -17,8 +17,25 @@ impl Camera {
 
     /// Right-handed world, Y up, clip-space depth in [0, 1].
     pub fn view_projection(&self, aspect: f32) -> Mat4 {
-        Mat4::perspective_rh(self.vertical_fov, aspect, 0.05, 400.0)
-            * Mat4::look_to_rh(self.eye, self.direction(), Vec3::Y)
+        let forward = self.direction();
+        let right = Vec3::new(self.yaw.cos(), 0., self.yaw.sin());
+        let up = right.cross(forward);
+        let view_axis = |axis: Vec3| axis.extend(-self.eye.dot(axis));
+        let view = Mat4::from_rows(
+            view_axis(right),
+            view_axis(up),
+            view_axis(-forward),
+            Vec4::W,
+        );
+        let focal = 1.0 / (self.vertical_fov * 0.5).tan();
+        let (near, far) = (0.05, 400.0);
+        let depth = far / (near - far);
+        Mat4::from_cols(
+            Vec4::X * (focal / aspect),
+            Vec4::Y * focal,
+            Vec4::new(0., 0., depth, -1.),
+            Vec4::W * (near * depth),
+        ) * view
     }
 
     pub fn interpolate(self, next: Self, alpha: f32) -> Self {
