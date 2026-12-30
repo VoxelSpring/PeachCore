@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="离线绘制、检查并导出桃核体素关卡。">
+  <title>桃核 · 关卡编辑器</title>
+  <link rel="stylesheet" href="editor.css">
+  <script defer src="scene.js"></script>
+  <script defer src="editor.js"></script>
+</head>
+<body>
+  <header>
+    <svg class="mark" viewBox="0 0 36 40" aria-hidden="true"><path fill="#ffad85" d="M2 10 18 1 34 10 18 19Z"/><path fill="#ff8359" d="M2 13 17 21.5V39L2 30Z"/><path fill="#eb633e" d="M20 21.5 34 13V30L20 39Z"/></svg>
+    <h1>桃核<span>关卡编辑器</span></h1>
+    <strong id="name"></strong>
+    <button id="new">新建</button>
+    <button id="open">导入</button><input id="file" type="file" hidden accept=".json,application/json">
+    <button id="export" class="primary"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出<span> JSON</span></button>
+  </header>
+  <main>
+    <section id="workspace" aria-label="地图视图">
+      <canvas id="canvas" tabindex="0" aria-label="地图画布，方向键移动光标，回车键使用当前工具，问号查看帮助"></canvas>
+      <div class="views floating"><button id="iso">立体</button><button id="plan">俯视</button></div>
+      <div class="history floating">
+        <button id="undo" title="撤销 Ctrl Z" aria-label="撤销"><svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6m-5-6h10q6 0 7 7"/></svg></button>
+        <button id="redo" title="重做 Ctrl Shift Z" aria-label="重做"><svg viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m5-6H10q-6 0-7 7"/></svg></button>
+      </div>
+      <nav class="tools floating" aria-label="编辑工具">
+        <button data-tool="select" title="选择 V"><svg viewBox="0 0 24 24"><path d="m4 3 16 9-7 1-4 7Z"/></svg>选择</button>
+        <button data-tool="paint" title="笔刷 B"><svg viewBox="0 0 24 24"><path d="m4 15 12-12 5 5L9 20l-6 1Z M13 6l5 5M4 15l5 5"/></svg>笔刷</button>
+        <button data-tool="erase" title="擦除 E"><svg viewBox="0 0 24 24"><path d="m3 15 12-12 7 7-10 10H8Zm5-5 7 7m-3 3h9"/></svg>擦除</button>
+        <button data-tool="spawn" title="出生点 P"><svg viewBox="0 0 24 24"><path d="M5 21V4q4-2 8 0t7 0v10q-3 2-7 0t-8 0"/></svg>出生点</button>
+        <button data-tool="pan" title="平移 H 或按住空格拖动"><svg viewBox="0 0 24 24"><path d="M3 12h18M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>平移</button>
+      </nav>
+      <div class="zoom floating"><button id="minus" aria-label="缩小">−</button><button id="fit" title="适应画布 F"></button><button id="plus" aria-label="放大">+</button></div>
+      <p role="status" id="notice" hidden></p>
+    </section>
+    <aside>
+      <section class="palette">
+        <h2>材质 <small>1 — 6</small></h2><div id="materials"></div>
+      </section>
+      <section class="layers">
+        <h2>编辑层 <small id="count"></small></h2>
+        <div class="stepper"><button id="down" aria-label="下移一层">−</button><button id="layer" title="转到俯视图，编辑当前层"></button><button id="up" aria-label="上移一层">+</button></div>
+        <label><input type="checkbox" id="grid" checked> 显示网格</label>
+      </section>
+      <section class="inspector">
+        <h2>当前选择</h2><div id="selection"></div>
+        <div class="row"><button id="replace">替换材质</button><button id="delete">删除</button></div>
+      </section>
+      <section class="summary">
+        <h2>场景 <small id="size"></small></h2>
+        <p>方块 <b id="blocks"></b></p><p>出生点 <b id="origin"></b></p>
+        <button id="validate">检查关卡</button>
+      </section>
+    </aside>
+  </main>
+  <footer><output id="position"></output><span id="hint"></span><button id="help">操作说明 <kbd>?</kbd></button></footer>
+  <dialog id="create">
+    <form id="dimensions">
+      <h2>新建关卡</h2><p>设置地面尺寸，每格边长 1 米。</p>
+      <label>宽度 X <input name="width" type="number" required min="1" max="128" value="18"></label>
+      <label>深度 Z <input name="depth" type="number" required min="1" max="128" value="14"></label>
+      <div class="row"><button type="button" id="demo">打开示例</button><button type="button" id="cancel">取消</button><button class="primary">创建</button></div>
+    </form>
+  </dialog>
+  <dialog id="instructions">
+    <h2>操作说明</h2>
+    <p>立体图中点选方块或空地。笔刷会叠放到选中方块上方。俯视图可在指定高度连续绘制，其他层仅作淡色参考。</p>
+    <p>右键擦除，滚轮缩放，按住空格或中键拖动画布。出生点面朝 +Z 方向，所在列必须完全留空。</p>
+    <dl>
+      <dt>选择 / 笔刷 / 擦除</dt><dd>V / B / E</dd>
+      <dt>出生点 / 平移 / 适应画布</dt><dd>P / H / F</dd>
+      <dt>切换材质 / 切换编辑层</dt><dd>1 – 6 / [ ]</dd>
+      <dt>画布光标 / 使用工具</dt><dd>方向键 / Enter</dd>
+      <dt>撤销 / 重做</dt><dd>Ctrl Z / Ctrl Shift Z</dd>
+      <dt>导入 / 导出</dt><dd>Ctrl O / Ctrl S</dd>
+    </dl>
+    <p>修改只保存在当前页面。关闭前请导出 JSON，使用 <code>peach play 文件名.json</code> 试玩。</p>
+    <form method="dialog"><button class="primary">关闭</button></form>
+  </dialog>
+</body>
+</html>

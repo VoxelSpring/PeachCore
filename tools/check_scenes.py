@@ -177,6 +177,18 @@ def shooting():
     return shots[-1]
 
 
+def sandbox():
+    assert {"ui/material", "ui/save"} <= controls("sandbox-spawn").keys()
+    assert controls("sandbox-touch")["primary"]["label"] == "拆除"
+    assert controls("sandbox-touch")["secondary"]["label"] == "放置"
+    before = rgba("sandbox-before-depth")
+    placed = rgba("sandbox-placed-depth")
+    assert before == rgba("sandbox-removed-depth"), "removal left a stale surface"
+    nearer = sum(a > b for a, b in zip(before[::4], placed[::4]))
+    assert nearer > 500, "placed block missing from depth buffer"
+    return {"nearer_pixels": nearer}
+
+
 def main():
     frames = []
     for path in sorted(ROOT.glob("*.rgba")):
@@ -203,7 +215,7 @@ def main():
                     assert abs(y+h/2-ui["logical"][1]/2) <= 0.5
         stage = "baseline"
         verify()
-        for stage, check in [("text", typography), ("W1", bridge), ("W2", valley), ("W3", shooting)]:
+        for stage, check in [("text", typography), ("W1", bridge), ("W2", valley), ("W3", shooting), ("sandbox", sandbox)]:
             outcome[stage] = check()
         outcome.update(status="passed", commit=frames[0]["commit"])
     except Exception as error:

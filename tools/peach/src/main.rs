@@ -1,8 +1,11 @@
 //! Deterministic development commands. The player executables have no debug socket.
 #![forbid(unsafe_code)]
 
+mod bridge;
 mod frames;
 mod replay;
+mod sandbox;
+mod scene;
 mod template;
 
 use peach_client::{Game, Result};
@@ -16,11 +19,16 @@ const LAMP: &str = "taoxi/lamp/west";
 const COMMANDS: &[&str] = &[
     "describe",
     "inspect <object-key>",
-    "check [content-directory]",
+    "check [content-directory|scene.json|model.obj]",
+    "play <scene.json> [--resume]",
+    "save verify <scene.json>",
+    "save export <scene.json> <new.json>",
+    "bridge <requests.jsonl|->",
     "replay [bridge-lamp.json|range]",
     "capture <directory>",
     "diff <expected.json> <actual.json>",
     "new fps <directory> [--engine-dir <checkout>]",
+    "new sandbox <directory> [--engine-dir <checkout>]",
 ];
 
 fn source() -> &'static str {
@@ -56,7 +64,36 @@ fn inspect(key: &str) -> Result<Value> {
 
 fn check(root: Option<&String>) -> Result<Value> {
     let valley = if let Some(path) = root {
-        Valley::from_directory(Path::new(path))?
+        let path = Path::new(path);
+        if path.is_file() {
+            if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("obj"))
+            {
+                let path = path.canonicalize()?;
+                let mut store = peach_client::assets::AssetStore::new(
+                    path.parent().ok_or("missing model directory")?,
+                    |bytes| {
+                        peach_client::assets::import_obj(
+                            std::str::from_utf8(bytes)?,
+                            [255; 3],
+                            peach_client::Material::Matte,
+                        )
+                    },
+                )?;
+                let mesh = store.load(
+                    "model",
+                    path.file_name()
+                        .and_then(|s| s.to_str())
+                        .ok_or("invalid model name")?,
+                )?;
+                return Ok(
+                    json!({"status":"passed","vertices":mesh.vertices.len(),"triangles":mesh.indices.len()/3}),
+                );
+            }
+            return scene::check(&scene::Scene::read(path)?);
+        }
+        Valley::from_directory(path)?
     } else {
         content::check()?;
         Valley::default()
@@ -92,17 +129,24 @@ fn run(args: &[String]) -> Result<Value> {
             "lamp_example":serde_json::from_str::<Value>(LAMP_CASE)?})),
         Some("inspect") if args.len() == 2 => inspect(&args[1]),
         Some("check") if args.len() <= 2 => check(args.get(1)),
+        Some("play") if args.len() == 2 || (args.len() == 3 && args[2] == "--resume") => {
+            sandbox::play(Path::new(&args[1]), args.len() == 3)
+        }
+        Some("save") if args.len() == 3 && args[1] == "verify" => {
+            sandbox::verify(Path::new(&args[2]))
+        }
+        Some("save") if args.len() == 4 && args[1] == "export" => {
+            sandbox::export(Path::new(&args[2]), Path::new(&args[3]))
+        }
         Some("replay") if args.len() <= 2 => match args.get(1).map(String::as_str) {
             Some("range") => replay::range(),
             Some(path) => replay::lamp(&serde_json::from_slice(&fs::read(path)?)?),
             None => replay::lamp(&serde_json::from_str(LAMP_CASE)?),
         },
         Some("capture") if args.len() == 2 => frames::capture(Path::new(&args[1])),
-        Some("new") if args.len() == 3 && args[1] == "fps" => {
-            template::create(Path::new(&args[2]), None)
-        }
-        Some("new") if args.len() == 5 && args[1] == "fps" && args[3] == "--engine-dir" => {
-            template::create(Path::new(&args[2]), Some(Path::new(&args[4])))
+        Some("new") if args.len() == 3 => template::create(&args[1], Path::new(&args[2]), None),
+        Some("new") if args.len() == 5 && args[3] == "--engine-dir" => {
+            template::create(&args[1], Path::new(&args[2]), Some(Path::new(&args[4])))
         }
         Some("diff") if args.len() == 3 => {
             let file =
@@ -117,7 +161,19 @@ fn run(args: &[String]) -> Result<Value> {
 }
 
 fn main() -> ExitCode {
-    match run(&env::args().skip(1).collect::<Vec<_>>()) {
+    let args = env::args().skip(1).collect::<Vec<_>>();
+    if let [command, path] = args.as_slice()
+        && command == "bridge"
+    {
+        return match bridge::run(path) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{}", json!({"status":"error","error":error.to_string()}));
+                ExitCode::from(2)
+            }
+        };
+    }
+    match run(&args) {
         Ok(report) => {
             println!("{report:#}");
             if report["status"] == "failed" {

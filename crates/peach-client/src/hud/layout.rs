@@ -213,6 +213,12 @@ impl Hud {
                 ]
             };
             for &(id, label, key, x, y) in buttons {
+                let label = self
+                    .overlay
+                    .action_labels
+                    .iter()
+                    .find(|(button, _)| *button == key)
+                    .map_or(label, |&(_, name)| name);
                 nodes.push(
                     Node::new(
                         id,

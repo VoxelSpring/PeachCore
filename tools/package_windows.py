@@ -74,8 +74,14 @@ def main():
         notices = dependency_notices(messages, rust_docs)
 
     PAYLOAD.mkdir(parents=True)
-    for client in ("sprout.exe", "range.exe", "peach.exe"):
+    for client in ("sprout.exe", "range.exe", "peach.exe", "peach-server.exe", "peach-peer.exe"):
         shutil.copyfile(ROOT / "target/release" / client, PAYLOAD / client)
+    (PAYLOAD / "editor").mkdir()
+    for name in ("index.html", "editor.css", "editor.js", "scene.js", "demo.json", "README.md"):
+        shutil.copyfile(ROOT / "tools/editor" / name, PAYLOAD / "editor" / name)
+    shutil.copyfile(ROOT / "crates/peach-net/README.md", PAYLOAD / "network.md")
+    shutil.copytree(ROOT / "bindings", PAYLOAD / "bindings",
+                    ignore=shutil.ignore_patterns("node_modules", "bin", "obj", "__pycache__", ".gitignore"))
     shutil.copytree(ROOT / "samples/sprout/content", PAYLOAD / "content")
     shutil.copyfile(ROOT / "tools/peach/cases/bridge-lamp.json", PAYLOAD / "bridge-lamp.json")
     shutil.copyfile(ROOT / "LICENSE", PAYLOAD / "LICENSE.txt")
@@ -103,6 +109,12 @@ Esc 或右上角按钮打开设置。用 Tab 和方向键调整选项，Esc 返�
 .\peach.exe check content
 .\sprout.exe --content content
 .\peach.exe new fps MyRange
+.\peach.exe new sandbox MyWorld
+双击 editor\index.html 离线编辑关卡。用以下命令试玩示例，左键拆除、右键放置、Q 换材、F 存档。
+.\peach.exe play editor\demo.json
+.\peach.exe play editor\demo.json --resume
+.\peach.exe save export editor\demo.json edited.json
+多人建造请阅读 network.md。仅用于可信网络，不要开放公网端口。脚本接入见 bindings\README.md。
 编辑 content/taoxi.scene，将 amber.palette 换成 plum.palette。检查通过后带 --content 参数打开桃溪。
 直接打开 sprout.exe 始终使用内置素材。创建新项目后请阅读项目许可，并保留源码与许可声明。
 

@@ -47,7 +47,11 @@ impl<'a> Recorder<'a> {
         let pixels = self.gpu.frame(game, camera, &self.hud)?;
         let stats = self.gpu.stats();
         fs::write(self.dir.join(format!("{name}.rgba")), pixels)?;
-        let layout: Value = serde_json::from_str(&self.hud.layout_json(self.width, HEIGHT))?;
+        let layout: Value = serde_json::from_str(&self.hud.layout_with_widgets_json(
+            self.width,
+            HEIGHT,
+            game.widgets(),
+        ))?;
         let aspect = self.width as f32 / HEIGHT as f32;
         write(
             self.dir,
@@ -237,6 +241,29 @@ fn range(dir: &Path) -> Result<()> {
     write(dir, "range-steps", &trace)
 }
 
+fn sandbox(dir: &Path) -> Result<()> {
+    let level = serde_json::from_str(include_str!("../../editor/demo.json"))?;
+    let mut game = crate::sandbox::Sandbox::new(level, peach_save::SaveStore::new(dir))?;
+    let mut rec = Recorder::new(dir, &game, 1280)?;
+    rec.take(&game, "sandbox-spawn")?;
+    let mut clock = Clock::default();
+    clock.push(replay::at(0), Action::Look(glam::Vec2::new(0., 0.35)));
+    clock.advance(replay::at(1), |step| game.tick(step));
+    rec.take(&game, "sandbox-before")?;
+    rec.depth("sandbox-before")?;
+    clock.push(replay::at(1), Action::Key(Button::Secondary, true));
+    clock.advance(replay::at(2), |step| game.tick(step));
+    rec.take(&game, "sandbox-placed")?;
+    rec.depth("sandbox-placed")?;
+    clock.push(replay::at(2), Action::Key(Button::Secondary, false));
+    clock.push(replay::at(2), Action::Key(Button::Primary, true));
+    clock.advance(replay::at(3), |step| game.tick(step));
+    rec.take(&game, "sandbox-removed")?;
+    rec.depth("sandbox-removed")?;
+    rec.hud.touch = true;
+    rec.take(&game, "sandbox-touch")
+}
+
 pub fn capture(dir: &Path) -> Result<Value> {
     fs::create_dir_all(dir)?;
     let bridge = replay::lamp(&serde_json::from_str(LAMP_CASE)?)?;
@@ -246,6 +273,7 @@ pub fn capture(dir: &Path) -> Result<Value> {
     lamp(dir)?;
     valley(dir)?;
     range(dir)?;
+    sandbox(dir)?;
     let passed = bridge["status"] == "passed" && training["status"] == "passed";
     Ok(json!({"status":if passed{"passed"}else{"failed"},"commit":source(),"directory":dir}))
 }

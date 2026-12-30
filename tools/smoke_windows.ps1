@@ -3,9 +3,11 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $package = (Resolve-Path -LiteralPath './artifacts/windows-x64').Path
 
-function Test-PeachPreviewWindow([string]$Name) {
+function Test-PeachPreviewWindow([string]$Name, [string[]]$Arguments = @()) {
     $log = Join-Path $env:RUNNER_TEMP "$Name-stderr.log"
-    $client = Start-Process -FilePath (Join-Path $package "$Name.exe") -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardError $log
+    $options = @{}
+    if ($Arguments.Count) { $options.ArgumentList = $Arguments }
+    $client = Start-Process -FilePath (Join-Path $package "$Name.exe") -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardError $log @options
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(60)
         while (!$client.HasExited -and [DateTime]::UtcNow -lt $deadline) {
@@ -28,6 +30,7 @@ function Test-PeachPreviewWindow([string]$Name) {
 }
 
 foreach ($name in 'sprout', 'range') { Test-PeachPreviewWindow $name }
+Test-PeachPreviewWindow -Name 'peach' -Arguments @('play', 'editor/demo.json')
 Push-Location -LiteralPath $package
 try {
     ./peach.exe check content

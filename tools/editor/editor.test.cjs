@@ -1,0 +1,91 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {Level, demo, schema, pick, key, cell} = require('./scene.js');
+const fixture = require('./demo.json');
+
+const empty = () => ({schema, size:[4,5], spawn:[0,0], blocks:[]});
+
+test('offline sample exports the same scene as the runtime fixture', () => {
+  assert.deepEqual(demo(), fixture);
+  const map = new Level(fixture);
+  assert.deepEqual(map.document(), fixture);
+  assert.deepEqual(new Level({...fixture, blocks:[...fixture.blocks].reverse()}).document(), fixture);
+  assert.deepEqual([...new Set(fixture.blocks.map(b => b.block))].sort(), [1,2,3,4,5,6]);
+  const [x,z] = fixture.spawn;
+  for (let i = z; i < fixture.size[1]; i++) assert.equal(map.at(x,0,i), 0);
+});
+
+test('reject malformed schemas, dimensions, coordinates, palette and collisions', () => {
+  const b = {cell:[2,1,4], block:3};
+  for (const patch of [
+    {schema:'peach.scene/2'}, {extra:1}, {spawn:[0,5]}, {spawn:[1]}, {spawn:[-1,0]},
+    {size:[0,1]}, {size:[1,129]}, {size:[1,1.5]}, {size:[1,2,3]}, {blocks:{}},
+    {blocks:[b,b]}, {blocks:[{...b, extra:42}]}, {blocks:[null]},
+    ...[0,7,2.5,'1'].map(block => ({blocks:[{...b,block}]})),
+    ...[[0,15,0],[1,16,0],[3,0,5],[4,0,4],[3,-1,3],[0,1,2,3]].map(cell => ({blocks:[{...b,cell}]}))
+  ]) assert.throws(() => new Level({...empty(),...patch}));
+});
+
+test('full map bounds and block limit are enforced during editing and import', () => {
+  const map = new Level({...empty(),size:[128,128]});
+  for (let i = 1; i <= 16384; i++) {
+    const xyz = [i%128,Math.floor((i-1)/128)%16,Math.floor((i-1)/2048)];
+    // Keep the spawn column empty even where the top and bottom layers coincide.
+    xyz[2]++;
+    assert.deepEqual(cell(key(...xyz)),xyz);
+    map.paint(...xyz,1);
+  }
+  assert.equal(map.blocks.size,16384);
+  assert.throws(() => map.paint(127,15,127,1));
+  map.paint(1,0,1,2);
+  assert.equal(map.at(1,0,1),2);
+  map.paint(1,0,1,0);
+  map.paint(127,15,127,6);
+  const data = map.document();
+  assert.equal(new Level(data).at(127,15,127),6);
+  data.blocks.push({cell:[2,1,120],block:1});
+  assert.throws(() => new Level(data));
+});
+
+test('one stroke, spawn relocation, no-ops and branched redo', () => {
+  const map = new Level(empty());
+  map.paint(1,0,1,1);
+  map.paint(1,0,1,2);
+  map.paint(1,15,1,3);
+  map.commit();
+  const first = map.document();
+  assert.throws(() => map.moveSpawn(1,1));
+  assert.throws(() => map.paint(0,15,0,3));
+  map.moveSpawn(2,3);
+  map.paint(0,15,0,3);
+  map.commit();
+  const second = map.document();
+  map.travel(false);
+  assert.deepEqual(map.document(),first);
+  map.travel(false);
+  assert.deepEqual(map.document(),empty());
+  map.travel(true);
+  map.paint(1,0,1,4);
+  map.paint(1,0,1,2);
+  map.commit();
+  map.travel(true);
+  assert.deepEqual(map.document(),second);
+  map.travel(false);
+  map.paint(2,0,1,4);
+  map.commit();
+  assert.equal(map.redo.length,0);
+  assert.equal(map.revision,3);
+});
+
+test('isometric picking resolves top, both sides, occlusion and empty ground', () => {
+  const map = new Level(empty());
+  assert.equal(pick(map,-.1,2),null);
+  assert.deepEqual(pick(map,.5,2.5),[0,0,2]);
+  map.paint(2,2,2,1);
+  for (const [u,v] of [[-.5,-.5],[.25,-.25],[-.25,.25]]) {
+    assert.deepEqual(pick(map,u,v), [2,2,2]);
+  }
+  map.paint(3,3,3,2);
+  assert.deepEqual(pick(map,-.5,-.5), [3,3,3]);
+});

@@ -71,6 +71,8 @@ pub struct Results {
 /// Presentation values only. Games own their objectives, scoring and timers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Overlay {
+    /// Optional short names for the touch controls of the current game mode.
+    pub action_labels: &'static [(peach_core::Button, &'static str)],
     pub interact: Option<&'static str>,
     pub objective: &'static str,
     pub progress: Option<(u32, u32)>,

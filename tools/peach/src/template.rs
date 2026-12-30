@@ -3,10 +3,10 @@ use peach_client::Result;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
-/// Copy only the two game crates. The engine stays an ordinary dependency.
+/// Copy only the selected sample. The engine stays an ordinary dependency.
 /// A normal release pins the exact commit that produced the tool. CI may
 /// supply its checkout to test the template before a commit is publicly visible.
-pub fn create(root: &Path, checkout: Option<&Path>) -> Result<Value> {
+pub fn create(kind: &str, root: &Path, checkout: Option<&Path>) -> Result<Value> {
     let revision = source();
     let dependency = |name: &str| -> Result<String> {
         if let Some(path) = checkout {
@@ -30,6 +30,65 @@ pub fn create(root: &Path, checkout: Option<&Path>) -> Result<Value> {
     };
     let core = dependency("peach-core")?;
     let client = dependency("peach-client")?;
+    if kind == "sandbox" {
+        let voxel = dependency("peach-voxel")?;
+        let save = dependency("peach-save")?;
+        let package = format!(
+            r#"[workspace]
+resolver = "3"
+
+[package]
+name = "block-workshop"
+version = "0.1.0"
+edition = "2024"
+license-file = "LICENSE"
+publish = false
+
+[dependencies]
+glam = "=0.34.4"
+peach-core = {core}
+peach-client = {client}
+peach-voxel = {voxel}
+peach-save = {save}
+serde = {{ version = "=1.0.230", features = ["derive"] }}
+serde_json = "=1.0.145"
+"#
+        );
+        let scene =
+            include_str!("scene.rs").replace("../../editor/demo.json", "../content/demo.json");
+        let files = [
+            ("Cargo.toml", package.as_str()),
+            ("LICENSE", include_str!("../../../LICENSE")),
+            (
+                "rust-toolchain.toml",
+                include_str!("../../../rust-toolchain.toml"),
+            ),
+            (".gitignore", "/target/\n*.saves/\n"),
+            (
+                "README.md",
+                "# 方块工坊\n\n在 Windows 云端运行 cargo test 和 cargo build --release。工作目录为此项目根目录。程序默认读取 content/demo.json，可用桃核编辑器导出并替换。左键拆除、右键放置、Q 换材、F 存档、R 返回出生点。传入 --resume 可继续上次保存的地图。项目许可见 LICENSE。\n",
+            ),
+            (
+                "src/main.rs",
+                r#"pub mod sandbox;
+pub mod scene;
+
+fn main() -> peach_client::Result<()> {
+    let path = std::path::Path::new("content/demo.json");
+    sandbox::play(path, std::env::args().any(|s| s == "--resume"))?;
+    Ok(())
+}
+"#,
+            ),
+            ("src/sandbox.rs", include_str!("sandbox.rs")),
+            ("src/scene.rs", scene.as_str()),
+            ("content/demo.json", include_str!("../../editor/demo.json")),
+        ];
+        return write_project(root, kind, &core, &files);
+    }
+    if kind != "fps" {
+        return Err("expected fps or sandbox".into());
+    }
     let package = format!(
         r#"[workspace]
 resolver = "3"
@@ -113,22 +172,20 @@ range-rules = {{ path = "rules" }}
             include_str!("../../../samples/range-rules/tests/training.rs"),
         ),
     ];
+    write_project(root, kind, &core, &files)
+}
+
+fn write_project(root: &Path, kind: &str, core: &str, files: &[(&str, &str)]) -> Result<Value> {
     // Never overwrite an existing project, including a previously generated one.
     fs::create_dir(root)?;
-    for dir in [
-        "src",
-        "content",
-        "tests",
-        "rules",
-        "rules/src",
-        "rules/tests",
-    ] {
-        fs::create_dir(root.join(dir))?;
-    }
     for (name, body) in files {
-        fs::write(root.join(name), body)?;
+        let path = root.join(name);
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::write(path, body)?;
     }
     Ok(
-        json!({"status":"passed","template":"fps","directory":root,"files":files.len(),"engine":core}),
+        json!({"status":"passed","template":kind,"directory":root,"files":files.len(),"engine":core}),
     )
 }
