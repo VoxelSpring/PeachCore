@@ -34,7 +34,7 @@ impl Camera {
             Vec4::X * (focal / aspect),
             Vec4::Y * focal,
             Vec4::new(0., 0., depth, -1.),
-            Vec4::W * (near * depth),
+            Vec4::Z * (near * depth),
         ) * view
     }
 
@@ -73,6 +73,20 @@ impl Ray {
             direction: direction.try_normalize()?,
             limit,
         })
+    }
+
+    pub fn origin(&self) -> Vec3 {
+        self.origin
+    }
+
+    /// Unit direction, so distances along the ray are measured in meters.
+    pub fn direction(&self) -> Vec3 {
+        self.direction
+    }
+
+    /// Inclusive maximum hit distance in meters.
+    pub fn limit(&self) -> f32 {
+        self.limit
     }
 
     /// Closed slab intersection. Inside hits have zero distance and zero normal.

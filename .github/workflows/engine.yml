@@ -45,14 +45,33 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           cargo fmt --all --check
-          cargo tree --locked -p peach-core --edges normal | tee core-deps.txt
+          cargo tree --locked -p peach-core -p range-rules --edges normal | tee core-deps.txt
           if grep -Eq 'wgpu|winit|peach-client|peach-voxel' core-deps.txt; then exit 1; fi
           cargo test --locked -p peach-core
       - name: Test host code
         if: matrix.platform != 'android'
         run: |
           cargo test --locked --workspace
-          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo build --locked -p sprout --bin sprout
+      - name: Render reference frames with software Vulkan
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP"
+          cargo run --locked -p sprout --example capture
+          python3 tools/check_frames.py
+      - name: Preserve frame evidence
+        if: always() && matrix.platform == 'linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reference-frames
+          path: artifacts/*.png
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Clippy
+        if: matrix.platform != 'android'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Build Android ARM64 shared library
         if: matrix.platform == 'android'
         run: |
@@ -60,3 +79,4 @@ jobs:
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           cargo build --locked -p sprout --lib --target aarch64-linux-android
           readelf -h target/aarch64-linux-android/debug/libsprout.so | grep AArch64
+          readelf --dyn-syms --wide target/aarch64-linux-android/debug/libsprout.so | grep -w ANativeActivity_onCreate

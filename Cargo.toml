@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/peach-core", "crates/peach-client", "samples/sprout"]
+members = [
+    "crates/peach-core", "crates/peach-client", "crates/peach-voxel",
+    "samples/sprout", "samples/range-rules",
+]
 
 [workspace.package]
 version = "0.1.0"

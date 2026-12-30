@@ -44,7 +44,7 @@ impl Paint {
         });
     }
 
-    // Tiny hand-drawn bitmap alphabet for this prototype's four labels.
+    // Bitmap glyphs keep the menu independent of system fonts.
     fn label(&mut self, center: Vec2, text: &str, scale: f32, color: [u8; 3]) {
         let mut left = center.x - (text.chars().count() as f32 * 13. - 2.) * scale / 2.;
         for c in text.chars() {
@@ -60,6 +60,15 @@ impl Paint {
                 ],
                 '角' => [
                     0x100, 0x1f8, 0x208, 0x7fe, 0x222, 0x3fe, 0x222, 0x3fe, 0x222, 0x222, 0x406,
+                ],
+                '灵' => [
+                    0x3fe, 0x002, 0x1fe, 0x002, 0x3fe, 0x020, 0x222, 0x124, 0x070, 0x188, 0x607,
+                ],
+                '敏' => [
+                    0x208, 0x3c8, 0x410, 0x3de, 0x254, 0x7d4, 0x254, 0x3c8, 0x248, 0x3d4, 0x42b,
+                ],
+                '度' => [
+                    0x020, 0x7ff, 0x400, 0x5fc, 0x488, 0x4f8, 0x400, 0x5fc, 0x488, 0x470, 0x78f,
                 ],
                 '重' => [
                     0x00c, 0x3f0, 0x020, 0x7ff, 0x020, 0x3fe, 0x222, 0x3fe, 0x020, 0x1fc, 0x7ff,
@@ -134,7 +143,7 @@ impl Hud {
             paint.rect(c, size.to_array(), 0., INK, 0.32);
             paint.rect(c, [252., 206.], 16., INK, 1.);
             paint.label(c - Vec2::Y * 67., "设置", 2., CREAM);
-            paint.label(c - Vec2::Y * 28., "视角", 1.5, CREAM);
+            paint.label(c - Vec2::Y * 28., "灵敏度", 1.5, CREAM);
             paint.rect(c + Vec2::Y * 2., [190., 5.], 2., [79, 109, 109], 1.);
             let x = 190. * (self.sensitivity - 1.);
             paint.rect(
@@ -170,7 +179,13 @@ impl Hud {
                 let origin = Self::stick_center(size);
                 paint.rect(origin, [98.; 2], 49., CREAM, 0.73);
                 paint.rect(origin, [95.; 2], 47.5, INK, 0.62);
-                paint.rect(origin + self.stick * 30., [37.; 2], 18.5, CREAM, 0.95);
+                paint.rect(
+                    origin + Vec2::new(self.stick.x, -self.stick.y) * 30.,
+                    [37.; 2],
+                    18.5,
+                    CREAM,
+                    0.95,
+                );
             }
         }
         paint.0

@@ -1,6 +1,15 @@
 use glam::Vec3;
 use peach_client::{Cuboid, Game};
 use peach_core::{Button, Camera, Tick};
+mod landscape;
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(app: winit::platform::android::activity::AndroidApp) {
+    if let Err(error) = peach_client::run(Valley::default(), app) {
+        eprintln!("PeachCore startup failed: {error}");
+    }
+}
 
 const START: Camera = Camera {
     eye: Vec3::new(0., 3.4, 9.),
@@ -12,6 +21,15 @@ const START: Camera = Camera {
 pub struct Valley {
     camera: Camera,
     scenery: Vec<Cuboid>,
+}
+
+impl Default for Valley {
+    fn default() -> Self {
+        Self {
+            camera: START,
+            scenery: landscape::build(),
+        }
+    }
 }
 
 impl Game for Valley {
