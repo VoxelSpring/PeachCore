@@ -1,8 +1,18 @@
 # 萌芽 · 首轮引擎实施与验收
 
-[设计总览](../README.md) / [架构](architecture.md) / [长期计划](validation.md)
+[项目首页](../README.md) / [引擎设计书](design.md) / [架构](architecture.md) / [长期计划](validation.md)
 
 当前优先交付 Windows x64 上的桃溪自由观察模式，保留 Android ARM64 动态库验证。世界编辑和射击先用无窗口测试验证规则，暂不把这些能力列为桃溪已开放的玩法。
+
+## 体验 Windows 开发预览版
+
+![桃溪在 Windows DX12 上的实渲画面](sprout-windows.png)
+
+基线 [e967620 的云端记录](https://github.com/VoxelSpring/PeachCore/actions/runs/52767775046)包含 34 项通过的测试、窗口首帧、正常退出和三张离屏画面。上图为 1280×720 的桌面画面，运行器使用 DX12 软件渲染。触控预览也在 Windows 生成。Android 仅完成 ARM64 动态库与入口检查，尚无 APK 和设备实测结果。
+
+1. 打开 [GitHub Actions](https://github.com/VoxelSpring/PeachCore/actions/workflows/engine.yml) 最近一次成功的主分支构建，下载 `PeachCore-Sprout-windows-x64`。产物保留 7 天，过期后有运行权限的维护者可用 **Run workflow** 重建。
+2. 解压后在支持 DirectX 12 的 Windows x64 设备上运行 `sprout.exe`。预览版未签名，包内 `README.txt` 提供源码提交，`SHA256SUMS.txt` 用于核对文件完整性。
+3. WASD 移动，Q 下降，E 上升。按住鼠标左键拖动转向，R 复位。Esc 或右上角按钮打开设置，拖动滑杆调整灵敏度，选择“返回”继续。
 
 ## 可复用边界
 
