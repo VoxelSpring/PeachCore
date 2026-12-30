@@ -1,5 +1,5 @@
 use super::{Control, Hud, SWATCHES};
-use crate::Results;
+use crate::{Results, ui};
 use glam::Vec2;
 use peach_core::{Button, HZ};
 use std::borrow::Cow;
@@ -11,6 +11,7 @@ pub(super) enum Kind {
     Stick,
     Button,
     Slider,
+    Value(f32),
     Title,
     Label,
     Status,
@@ -20,7 +21,7 @@ pub(super) enum Kind {
 }
 
 pub(super) struct Node {
-    pub id: &'static str,
+    pub id: Cow<'static, str>,
     pub label: Cow<'static, str>,
     pub center: Vec2,
     pub size: Vec2,
@@ -30,14 +31,14 @@ pub(super) struct Node {
 
 impl Node {
     fn new(
-        id: &'static str,
+        id: impl Into<Cow<'static, str>>,
         center: Vec2,
         size: [f32; 2],
         kind: Kind,
         label: impl Into<Cow<'static, str>>,
     ) -> Self {
         Self {
-            id,
+            id: id.into(),
             center,
             size: Vec2::from_array(size),
             kind,
@@ -99,12 +100,13 @@ impl Hud {
         let area = self.area(size);
         area.min + Self::stick_center(area.max - area.min)
     }
-    pub(crate) fn control(&self, p: Vec2, size: Vec2) -> Control {
+    pub(crate) fn control(&self, p: Vec2, size: Vec2, widgets: &[ui::Widget]) -> Control {
         if !p.is_finite() || self.color_chart {
             return Control::Ignore;
         }
-        self.layout(size)
+        self.with_widgets(size, widgets)
             .into_iter()
+            .rev()
             .find_map(|node| node.action.filter(|_| node.contains(p)))
             .unwrap_or(if self.paused || self.overlay.results.is_some() {
                 Control::Ignore
@@ -114,6 +116,40 @@ impl Hud {
     }
     pub(crate) fn slider(&mut self, x: f32, size: Vec2) {
         self.sensitivity = 1. + ((x - self.area(size).slider().x) / 190.).clamp(-0.5, 0.5);
+    }
+
+    pub(crate) fn widget_value(&self, widget: &ui::Widget, x: f32, size: Vec2) -> f32 {
+        let area = self.area(size);
+        let (center, size) = widget.bounds(area.min, area.max);
+        (0.5 + (x - center.x) / (size.x - 2. * ui::TRACK_PADDING)).clamp(0., 1.)
+    }
+
+    pub(super) fn with_widgets(&self, size: Vec2, widgets: &[ui::Widget]) -> Vec<Node> {
+        if widgets.is_empty() || !self.shows_widgets() {
+            return self.layout(size);
+        }
+        let area = self.area(size);
+        let mut nodes = Vec::with_capacity(widgets.len() + 12);
+        for widget in ui::unique(widgets) {
+            let (center, size) = widget.bounds(area.min, area.max);
+            let kind = match widget.kind {
+                ui::Kind::Label => Kind::Status,
+                ui::Kind::Button => Kind::Button,
+                ui::Kind::Slider(value) => Kind::Value(value),
+            };
+            let mut node = Node::new(
+                format!("ui/{}", widget.id),
+                center,
+                size.to_array(),
+                kind,
+                widget.text.clone(),
+            );
+            node.action = widget.control();
+            nodes.push(node);
+        }
+        // System controls remain visible and own the topmost hit region.
+        nodes.extend(self.layout(size));
+        nodes
     }
 
     pub(super) fn layout(&self, size: Vec2) -> Vec<Node> {

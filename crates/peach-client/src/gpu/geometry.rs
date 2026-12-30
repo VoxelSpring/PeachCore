@@ -1,7 +1,7 @@
-//! All boxes and models share one immutable vertex/index arena. Frame updates
-//! write changed transforms or body colors and a separate HUD stream.
+//! All boxes and models share one vertex/index arena. Indices stay immutable.
+//! Only models with a changed vertex revision rewrite their particular slice.
 use super::{InstanceData, RenderStats, linear};
-use crate::{Cuboid, DynamicObject, Game, Material, Model, Result};
+use crate::{Cuboid, DynamicObject, Game, Material, Model, Result, Vertex};
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::{collections::HashMap, ops::Range};
@@ -14,6 +14,17 @@ struct GeometryVertex {
     normal: [f32; 3],
     uv: [f32; 2],
     color: [f32; 4],
+}
+
+impl From<&Vertex> for GeometryVertex {
+    fn from(v: &Vertex) -> Self {
+        Self {
+            position_kind: v.position.extend(v.material as u8 as f32).to_array(),
+            normal: v.normal.to_array(),
+            uv: v.uv.to_array(),
+            color: linear(v.color, 1.),
+        }
+    }
 }
 
 const INSTANCE_ATTRIBUTES: [VertexAttribute; 3] =
@@ -79,12 +90,7 @@ impl Arena {
         let base = u32::try_from(self.vertices.len())?;
         let start = u32::try_from(self.indices.len())?;
         self.vertices
-            .extend(model.mesh.vertices.iter().map(|v| GeometryVertex {
-                position_kind: v.position.extend(v.material as u8 as f32).to_array(),
-                normal: v.normal.to_array(),
-                uv: v.uv.to_array(),
-                color: linear(v.color, 1.),
-            }));
+            .extend(model.mesh.vertices.iter().map(GeometryVertex::from));
         u32::try_from(self.vertices.len())?;
         self.indices
             .extend(model.mesh.indices.iter().map(|index| base + *index));
@@ -112,6 +118,9 @@ fn stream(device: &Device, label: &str, count: usize) -> Buffer {
 struct ModelRange {
     key: &'static str,
     indices: Range<u32>,
+    offset: u64,
+    vertex_count: usize,
+    revision: u64,
 }
 
 /// Preserve slots across reordered snapshots. Removing a decal moves at most
@@ -145,11 +154,14 @@ impl DynamicSlots {
 }
 
 pub(super) struct Geometry {
+    revision: u64,
+    rejected_revision: Option<u64>,
     vertices: Buffer,
     indices: Buffer,
     scenery: Buffer,
     scenery_count: u32,
     models: Vec<ModelRange>,
+    deformed: Vec<GeometryVertex>,
     slots: DynamicSlots,
     dynamic: Buffer,
     previous: Vec<InstanceData>,
@@ -174,6 +186,9 @@ impl Geometry {
             }
             models.push(ModelRange {
                 key: model.key,
+                offset: size_of_val(arena.vertices.as_slice()) as u64,
+                vertex_count: model.mesh.vertices.len(),
+                revision: model.vertex_revision,
                 indices: arena.append(model)?,
             });
         }
@@ -188,7 +203,7 @@ impl Geometry {
         let vertices = upload(
             "mesh vertices",
             bytemuck::cast_slice(&arena.vertices),
-            BufferUsages::VERTEX,
+            BufferUsages::VERTEX | BufferUsages::COPY_DST,
         );
         let indices = upload(
             "mesh triangles",
@@ -202,12 +217,15 @@ impl Geometry {
         );
         stats.static_uploads += 1;
         Ok(Self {
+            revision: game.geometry_revision(),
+            rejected_revision: None,
             vertices,
             indices,
             scenery,
             scenery_count: data.len() as u32,
             dynamic: stream(device, "instances", models.len() + game.dynamic().len()),
             models,
+            deformed: Vec::new(),
             slots: DynamicSlots::default(),
             previous: Vec::new(),
             next: Vec::new(),
@@ -226,6 +244,22 @@ impl Geometry {
         ui: &[InstanceData],
         stats: &mut RenderStats,
     ) -> bool {
+        // A topology edit is an explicit replacement of the full scene. Build
+        // first so that a rejected mesh cannot leave a partially updated arena.
+        let revision = game.geometry_revision();
+        let mut dirty = false;
+        if revision != self.revision && self.rejected_revision != Some(revision) {
+            match Self::new(device, game, stats) {
+                Ok(replacement) => {
+                    *self = replacement;
+                    dirty = true;
+                }
+                Err(error) => {
+                    self.rejected_revision = Some(revision);
+                    eprintln!("Rejected geometry revision {revision}: {error}");
+                }
+            }
+        }
         if size_of_val(ui) as u64 > self.overlay.size() {
             self.overlay = stream(device, "HUD", ui.len());
         }
@@ -233,15 +267,32 @@ impl Geometry {
         if !ui.is_empty() {
             queue.write_buffer(&self.overlay, 0, bytemuck::cast_slice(ui));
         }
+        if revision != self.revision {
+            return false;
+        }
         self.next.clear();
         let snapshot = game.models();
-        for (i, range) in self.models.iter().enumerate() {
+        for (i, range) in self.models.iter_mut().enumerate() {
             let model = snapshot
                 .get(i)
                 .filter(|m| m.key == range.key)
-                .or_else(|| snapshot.iter().find(|m| m.key == range.key));
+                .or_else(|| snapshot.iter().find(|m| m.key == range.key))
+                .filter(|m| m.visible && m.mesh.vertices.len() == range.vertex_count);
+            if let Some(m) = model
+                && m.vertex_revision != range.revision
+            {
+                self.deformed.clear();
+                self.deformed
+                    .extend(m.mesh.vertices.iter().map(GeometryVertex::from));
+                let bytes = bytemuck::cast_slice(&self.deformed);
+                queue.write_buffer(&self.vertices, range.offset, bytes);
+                stats.dynamic_uploads += 1;
+                stats.dynamic_bytes += bytes.len() as u64;
+                range.revision = m.vertex_revision;
+                dirty = true;
+            }
             self.next.push(match model {
-                Some(m) if m.visible => InstanceData {
+                Some(m) => InstanceData {
                     center: m.translation.extend(-1.).to_array(),
                     size: [1.; 4],
                     color: [1.; 4],
@@ -257,7 +308,7 @@ impl Geometry {
             self.dynamic = stream(device, "instances", self.next.len());
             self.previous.clear();
         }
-        let mut dirty = self.next.len() != self.previous.len();
+        dirty |= self.next.len() != self.previous.len();
         for (i, instance) in self.next.iter().enumerate() {
             if let Some(old) = self.previous.get(i) {
                 if old == instance {
@@ -291,7 +342,7 @@ impl Geometry {
         }
         pass.set_vertex_buffer(0, self.dynamic.slice(..));
         for (i, range) in self.models.iter().enumerate() {
-            if self.previous[i].size[3] != 0. {
+            if self.previous.get(i).is_some_and(|slot| slot.size[3] != 0.) {
                 let id = i as u32;
                 pass.draw_indexed(range.indices.clone(), 0, id..id + 1);
             }

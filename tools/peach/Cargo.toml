@@ -7,6 +7,10 @@ license-file.workspace = true
 publish.workspace = true
 
 [dependencies]
+glam.workspace = true
+peach-save = { path = "../../crates/peach-save" }
+peach-voxel = { path = "../../crates/peach-voxel" }
+serde = { version = "=1.0.230", features = ["derive"] }
 peach-client.workspace = true
 peach-core.workspace = true
 range = { path = "../../samples/range" }

@@ -1,9 +1,53 @@
 use super::*;
 use crate::Results;
+use crate::ui::Widget;
 use font::{
     Face::{Body, Bold},
     GlyphAtlas,
 };
+
+#[test]
+fn custom_layout_and_pixels_share_safe_bounds_modal_priority_and_ids() {
+    let mut hud = Hud {
+        safe_insets: [12., 8., 4., 2.],
+        ..Hud::default()
+    };
+    let size = Hud::extent(1280, 720);
+    let widgets = [
+        Widget::button("bag", "背包"),
+        Widget::button("bag", "重复"),
+        Widget::slider("vol\"ume", "音量", 0.25).place([1., 1.], [-8., -8.], [160., 48.]),
+        Widget::label("info", format!("库存 {}", 3)).place([0.; 2], [16., 130.], [128., 48.]),
+    ];
+    let report = hud.layout_with_widgets_json(1280, 720, &widgets);
+    assert!(
+        report.contains(r#""id":"ui/bag","role":"button","label":"背包","bounds":[28,80,144,48]"#)
+    );
+    assert!(report.contains(r#""id":"ui/vol\"ume""#));
+    assert!(report.contains(r#""value":0.25"#));
+    assert!(!report.contains("重复"));
+    assert_eq!(
+        hud.control(Vec2::new(100., 104.), size, &widgets),
+        Control::Click("bag")
+    );
+    assert_eq!(
+        hud.control(Vec2::new(548., 326.), size, &widgets),
+        Control::Drag("vol\"ume")
+    );
+    let mut atlas = GlyphAtlas::default();
+    let items = hud.instances(size, 2., &mut atlas, &widgets);
+    assert!(items.iter().any(|i| i.center == [100., 104., 0., 3.]));
+    assert!(items.iter().any(|i| i.center == [514., 337., 0., 3.]));
+    hud.paused = true;
+    assert_eq!(
+        hud.layout_with_widgets_json(1280, 720, &widgets),
+        hud.layout_json(1280, 720)
+    );
+    assert_eq!(
+        hud.control(Vec2::new(100., 104.), size, &widgets),
+        Control::Ignore
+    );
+}
 
 #[test]
 fn settings_capture_taps_and_slider_stays_in_bounds() {
@@ -13,9 +57,9 @@ fn settings_capture_taps_and_slider_stays_in_bounds() {
             paused: true,
             ..Hud::default()
         };
-        assert_eq!(ui.control(Vec2::ZERO, extent), Control::Ignore);
+        assert_eq!(ui.control(Vec2::ZERO, extent, &[]), Control::Ignore);
         assert_eq!(
-            ui.control(extent * 0.5 + Vec2::new(56., 59.), extent),
+            ui.control(extent * 0.5 + Vec2::new(56., 59.), extent, &[]),
             Control::Menu
         );
         ui.slider(-10., extent);
@@ -23,7 +67,7 @@ fn settings_capture_taps_and_slider_stays_in_bounds() {
         ui.slider(extent.x + 10., extent);
         assert_eq!(ui.sensitivity, 1.5);
         assert!(
-            ui.instances(extent, w as f32 / extent.x, &mut GlyphAtlas::default())
+            ui.instances(extent, w as f32 / extent.x, &mut GlyphAtlas::default(), &[])
                 .len()
                 <= 64
         );
@@ -35,24 +79,24 @@ fn interaction_replaces_the_prompt_and_follows_visibility() {
     let extent = Hud::extent(1280, 720);
     let mut ui = Hud::default();
     let action = extent - Vec2::new(80., 66.);
-    assert_eq!(ui.control(action, extent), Control::Look);
+    assert_eq!(ui.control(action, extent, &[]), Control::Look);
     for verb in ["熄灭", "点亮"] {
         ui.overlay.interact = Some(verb);
         assert!(ui.layout_json(1280, 720).contains(&format!("F  {verb}")));
         ui.touch = true;
         assert_eq!(
-            ui.control(action, extent),
+            ui.control(action, extent, &[]),
             Control::Action(Button::Interact)
         );
         ui.paused = true;
-        assert_eq!(ui.control(action, extent), Control::Ignore);
+        assert_eq!(ui.control(action, extent, &[]), Control::Ignore);
         assert!(!ui.layout_json(1280, 720).contains(verb));
         ui.paused = false;
         ui.touch = false;
     }
     ui.overlay.interact = None;
     ui.touch = true;
-    assert_eq!(ui.control(action, extent), Control::Look);
+    assert_eq!(ui.control(action, extent, &[]), Control::Look);
 }
 
 #[test]
@@ -92,7 +136,7 @@ fn safe_hotspots_match_the_painted_layout_and_never_overlap() {
                         assert_eq!(node.center, size * 0.5);
                     }
                     if let Some(action) = node.action {
-                        assert_eq!(ui.control(node.center, size), action);
+                        assert_eq!(ui.control(node.center, size, &[]), action);
                         assert!(node.size.min_element() >= 48.);
                         assert!((node.center - node.size * 0.5).cmpge(area.min).all());
                         assert!((node.center + node.size * 0.5).cmple(area.max).all());
@@ -157,9 +201,9 @@ fn ammo_reload_feedback_and_calibration_results_use_game_values() {
     let report = ui.layout_json(1280, 720);
     assert!(report.contains("2/3") && report.contains("27 / 30"));
     let mut atlas = GlyphAtlas::default();
-    let ordinary = ui.instances(size, 2., &mut atlas).len();
+    let ordinary = ui.instances(size, 2., &mut atlas, &[]).len();
     ui.overlay.hit_marker = true;
-    assert!(ui.instances(size, 2., &mut atlas).len() > ordinary);
+    assert!(ui.instances(size, 2., &mut atlas, &[]).len() > ordinary);
     assert!(atlas.uploads.is_empty());
     ui.overlay.reload_left = 45;
     ui.overlay.reload_total = 90;
@@ -174,7 +218,7 @@ fn ammo_reload_feedback_and_calibration_results_use_game_values() {
     for expected in ["命中 4", "发射 5", "80%", "3.23 秒", "重试"] {
         assert!(report.contains(expected), "{report}");
     }
-    assert_eq!(ui.control(Vec2::ZERO, size), Control::Ignore);
+    assert_eq!(ui.control(Vec2::ZERO, size, &[]), Control::Ignore);
     ui.overlay.results = Some(Results::default());
     assert!(ui.layout_json(1280, 720).contains("未射击"));
 }
@@ -204,7 +248,7 @@ fn font_diagnostics_and_calibration_chart_are_unambiguous() {
     );
     ui.color_chart = true;
     let size = Hud::extent(1280, 720);
-    let swatches = ui.instances(size, 2., &mut atlas);
+    let swatches = ui.instances(size, 2., &mut atlas, &[]);
     assert!(atlas.uploads.is_empty());
     assert_eq!(swatches.len(), SWATCHES.len());
     for (item, rgb) in swatches.iter().zip(SWATCHES) {
@@ -321,7 +365,7 @@ fn menus_snap_to_device_pixels_and_reuse_each_visible_glyph() {
                 .flat_map(|node| node.label.chars())
                 .filter(|c| !c.is_whitespace())
                 .count();
-            let items = ui.instances(size, density, &mut atlas);
+            let items = ui.instances(size, density, &mut atlas, &[]);
             let glyphs = items.iter().filter(|g| g.center[3] == 11.);
             assert_eq!(glyphs.clone().count(), visible);
             for glyph in glyphs {
@@ -330,7 +374,7 @@ fn menus_snap_to_device_pixels_and_reuse_each_visible_glyph() {
                     assert!((start - start.round()).abs() < 0.001);
                 }
             }
-            assert!(ui.instances(size, density, &mut atlas) == items);
+            assert!(ui.instances(size, density, &mut atlas, &[]) == items);
             assert!(atlas.uploads.is_empty());
         }
     }

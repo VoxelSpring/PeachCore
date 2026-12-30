@@ -52,6 +52,10 @@ impl<G: Game> Host<G> {
         self.look = None;
         self.stick = None;
         self.slider = None;
+        self.widgets.clear();
+        if matches!(self.hud.focus, Some(Control::Click(_) | Control::Drag(_))) {
+            self.hud.reset_focus();
+        }
         self.hud.stick = Vec2::ZERO;
         self.buttons.clear();
         self.retry_owner = None;
@@ -154,6 +158,9 @@ impl<G: Game> Host<G> {
             }
             return;
         }
+        if self.widget_key(key) {
+            return;
+        }
         if let Some(position) = [F1, F2, F3, F4].iter().position(|&k| k == key) {
             if self.game.select_view(position as u8 + 1) {
                 self.clear_input();
@@ -190,6 +197,7 @@ impl<G: Game> Host<G> {
 
     pub(super) fn cancel_mouse(&mut self) {
         self.release_cursor();
+        self.widgets.retain(|(owner, _)| *owner != Pointer::Mouse);
         self.release(Source::Pointer(Pointer::Mouse));
         self.release(Source::Pointer(Pointer::RightMouse));
         if matches!(self.look, Some((Pointer::Mouse, _))) {
@@ -204,6 +212,22 @@ impl<G: Game> Host<G> {
     fn begin_gesture(&mut self, id: Pointer, p: Vec2, size: Vec2) {
         let source = Source::Pointer(id);
         self.hud.touch = matches!(id, Pointer::Touch(_));
+        let control = if !self.captured && id != Pointer::RightMouse {
+            self.hud.control(p, size, self.game.widgets())
+        } else {
+            Control::Ignore
+        };
+        if matches!(control, Control::Click(_) | Control::Drag(_)) {
+            if !self
+                .widgets
+                .iter()
+                .any(|&(owner, c)| owner == id || c == control)
+            {
+                self.hud.focus = Some(control);
+                self.widgets.push((id, control));
+            }
+            return;
+        }
         if !self.hud.touch
             && self.hud.first_person
             && !self.hud.paused
@@ -216,10 +240,11 @@ impl<G: Game> Host<G> {
                     Button::Secondary
                 };
                 self.press(source, button);
-            } else if id == Pointer::Mouse && self.hud.control(p, size) == Control::Menu {
+            } else if control == Control::Menu {
                 self.toggle_menu();
             } else if id == Pointer::Mouse {
                 // A click to resume or retry capture never fires the weapon.
+                self.hud.reset_focus();
                 self.capture_cursor();
             }
             return;
@@ -227,7 +252,6 @@ impl<G: Game> Host<G> {
         if id == Pointer::RightMouse {
             return;
         }
-        let control = self.hud.control(p, size);
         match control {
             Control::Look if self.look.is_none() => self.look = Some((id, p)),
             Control::Stick if self.stick.is_none() => self.stick = Some(id),
@@ -270,6 +294,9 @@ impl<G: Game> Host<G> {
             return;
         } else if phase == TouchPhase::Started {
             self.begin_gesture(id, p, size);
+        }
+        if self.widget_pointer(id, phase, p, size) {
+            return;
         }
         if self.slider == Some(id) {
             if end {

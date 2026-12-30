@@ -3,6 +3,8 @@
 
 pub mod character;
 mod clock;
+pub mod navigation;
+pub mod physics;
 mod spatial;
 
 pub use clock::{Action, Button, Clock, Frame, HZ, Input, Tick};

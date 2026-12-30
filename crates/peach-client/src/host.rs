@@ -24,6 +24,7 @@ mod input;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod widgets;
 
 use input::{Pointer, Source};
 use settings::Settings;
@@ -130,6 +131,7 @@ struct Host<G> {
     look: Option<(Pointer, Vec2)>,
     stick: Option<Pointer>,
     slider: Option<Pointer>,
+    widgets: Vec<(Pointer, Control)>,
     buttons: Vec<(Source, Button)>,
     retry_owner: Option<Source>,
 }
@@ -163,6 +165,7 @@ impl<G: Game> Host<G> {
             look: None,
             stick: None,
             slider: None,
+            widgets: Vec::new(),
             buttons: Vec::new(),
             retry_owner: None,
         }
@@ -187,6 +190,7 @@ impl<G: Game> Host<G> {
     fn sync_overlay(&mut self) {
         let showing_results = self.hud.overlay.results.is_some();
         self.hud.overlay = self.game.overlay();
+        self.sync_widgets();
         if !self.active() || self.hud.paused {
             self.hud.overlay.interact = None;
         }

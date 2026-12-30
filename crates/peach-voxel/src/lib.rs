@@ -6,6 +6,13 @@ use std::collections::BTreeMap;
 use glam::{IVec3, Vec3};
 use peach_core::{Hit, Ray};
 
+mod mesh;
+mod storage;
+mod stream;
+
+pub use mesh::{ChunkMesh, Face};
+pub use stream::{MeshJob, VoxelStream};
+
 pub const CHUNK_SIZE: i32 = 16;
 const CHUNK_VOLUME: usize = 4096;
 

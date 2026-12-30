@@ -1,0 +1,43 @@
+# 游戏自定义 HUD
+
+在游戏状态中保存 `Vec<Widget>`。控件按声明顺序绘制，后面的交互控件优先接收点击。系统菜单、摇杆等内置控件优先于游戏控件。暂停、结算和校色时隐藏游戏控件。
+
+~~~rust
+use peach_client::ui::{UiEvent, Widget};
+
+fn inventory(count: u32) -> Vec<Widget> {
+    vec![
+        Widget::label("count", format!("余量 {count}"))
+            .place([0., 0.], [16., 72.], [90., 48.]),
+        Widget::button("bag", "背包")
+            .place([0., 0.], [114., 72.], [80., 48.]),
+        Widget::slider("gain", "音量", 0.5)
+            .place([0., 0.], [202., 72.], [98., 48.]),
+    ]
+}
+~~~
+
+在 `impl Game` 中提供控件列表，按稳定的控件 ID 处理事件。ID 使用非空静态字符串。重复时只显示第一个。动态文字可以直接通过 `widget.text = format!("余量 {count}").into()` 更新。
+
+~~~rust
+fn widgets(&self) -> &[Widget] {
+    &self.widgets
+}
+
+fn ui_event(&mut self, event: UiEvent) {
+    match event {
+        UiEvent::Click("bag") => self.bag_open = !self.bag_open,
+        UiEvent::Change("gain", value) => {
+            self.gain = value;
+            if let Some(w) = self.widgets.iter_mut().find(|w| w.id == "gain") {
+                w.set_value(value);
+            }
+        }
+        _ => {}
+    }
+}
+~~~
+
+`place(anchor, offset, size)` 先对齐控件与安全区的同一相对位置，再应用逻辑单位偏移。`[0., 0.]` 对齐左上角，`[1., 1.]` 对齐右下角。尺寸至少为 48 × 48，位置和大小会限制在可用区域。用 `hud.layout_with_widgets_json(width, height, game.widgets())` 检查带有 `ui/` 前缀的控件、交叠、焦点、滑块数值和缺字。
+
+鼠标或手指在同一按钮按下并松开才产生点击。拖动滑块给出 0 至 1 的建议值，游戏调用 `set_value` 接受修改。Tab 和 Shift+Tab 切换焦点，Enter 激活按钮，左右方向键每次调整 5%。第一人称模式按 Tab 可释放已捕获的鼠标并进入控件。输入回调即时执行，若事件会改变玩法，应由游戏记录并在下一次 `tick` 消费，以便回放。

@@ -65,12 +65,18 @@ pub(crate) enum Control {
     Scale,
     Exit,
     Action(Button),
+    Click(&'static str),
+    Drag(&'static str),
     Stick,
     Look,
     Ignore,
 }
 
 impl Hud {
+    pub(crate) fn shows_widgets(&self) -> bool {
+        !self.paused && self.overlay.results.is_none() && !self.color_chart
+    }
+
     fn focus_order(&self) -> &'static [Control] {
         use Control::*;
         if self.paused {
@@ -93,6 +99,11 @@ impl Hud {
     }
 
     pub(crate) fn focused(&self) -> Control {
+        if self.shows_widgets()
+            && let Some(control @ (Control::Click(_) | Control::Drag(_))) = self.focus
+        {
+            return control;
+        }
         let order = self.focus_order();
         self.focus
             .filter(|c| order.contains(c))

@@ -158,6 +158,36 @@ impl Paint<'_> {
         }
         self.rect(c + Vec2::X * x, [17.; 2], 8.5, CREAM, 1.);
     }
+
+    fn value(&mut self, node: &Node, scale: f32, value: f32, focused: bool) {
+        let c = node.center;
+        if focused {
+            self.rect(c, (node.size + Vec2::splat(5.)).to_array(), 11., CREAM, 1.);
+        }
+        self.rect(c, node.size.to_array(), 9., INK, 0.97);
+        self.label(
+            c - Vec2::Y * 9.,
+            &node.label,
+            14. * scale,
+            node.size.x - 12.,
+            CREAM,
+            Body,
+        );
+        let width = node.size.x - 2. * crate::ui::TRACK_PADDING;
+        let track = c + Vec2::Y * 11.;
+        self.rect(track, [width, 5.], 2., TILE, 1.);
+        let pos = track + Vec2::X * width * (value - 0.5);
+        if value > 0. {
+            self.rect(
+                pos - Vec2::X * width * value * 0.5,
+                [width * value, 5.],
+                2.,
+                PEACH,
+                1.,
+            );
+        }
+        self.rect(pos, [15.; 2], 7.5, CREAM, 1.);
+    }
 }
 
 impl Hud {
@@ -166,6 +196,7 @@ impl Hud {
         size: Vec2,
         density: f32,
         atlas: &mut GlyphAtlas,
+        widgets: &[crate::ui::Widget],
     ) -> Vec<InstanceData> {
         atlas.begin_frame();
         let mut paint = Paint {
@@ -184,7 +215,7 @@ impl Hud {
             paint.rect(size * 0.5, size.to_array(), 0., INK, 0.36);
             paint.rect(area.center(), panel, 16., INK, 1.);
         }
-        for node in self.layout(size) {
+        for node in self.with_widgets(size, widgets) {
             let c = node.center;
             let focused = node.action == Some(self.focused());
             match node.kind {
@@ -208,6 +239,7 @@ impl Hud {
                 }
                 Kind::Button => paint.button(&node, scale, focused),
                 Kind::Slider => paint.slider(&node, scale, self.sensitivity, focused),
+                Kind::Value(value) => paint.value(&node, scale, value, focused),
                 Kind::Title => paint.label(c, &node.label, 22. * scale, node.size.x, CREAM, Bold),
                 Kind::Label => paint.label(c, &node.label, 16. * scale, node.size.x, CREAM, Body),
                 Kind::Status => {

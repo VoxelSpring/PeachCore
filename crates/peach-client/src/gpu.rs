@@ -16,7 +16,8 @@ use wgpu::*;
 
 /// Counts are cumulative for one graphics device. The initial upload of the
 /// vertex, index and static box buffers counts as one complete scene upload.
-/// Dynamic uploads count changed instance slots, excluding uniforms and UI.
+/// Dynamic uploads count changed instance slots and deformed vertex streams,
+/// excluding uniforms and UI.
 #[derive(Default, Debug, Clone, Copy)]
 pub struct RenderStats {
     pub static_uploads: u64,
@@ -176,7 +177,7 @@ impl Gpu {
         self.queue
             .write_buffer(&self.passes.view, 0, bytemuck::bytes_of(&view));
         let density = self.size.width as f32 / logical.x;
-        let ui = hud.instances(logical, density, &mut self.glyphs);
+        let ui = hud.instances(logical, density, &mut self.glyphs, game.widgets());
         self.stats.glyph_uploads += self.glyphs.uploads.len() as u64;
         for upload in self.glyphs.uploads.drain(..) {
             let [x, y] = upload.origin;

@@ -4,16 +4,19 @@
 use glam::Vec3;
 use peach_core::{Camera, Tick};
 
+pub mod animation;
+pub mod assets;
 mod gpu;
 mod host;
 mod hud;
 mod mesh;
+pub mod ui;
 
 pub use gpu::{Offscreen, RenderStats, capture};
 pub use host::run;
 pub use hud::Hud;
 pub use mesh::{Mesh, Model, Vertex};
-use peach_audio as audio;
+pub use peach_audio as audio;
 pub use peach_audio::Cue;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -97,6 +100,15 @@ pub trait Game {
     fn models(&self) -> &[Model] {
         &[]
     }
+    /// Change this when static geometry, model keys or index buffers change.
+    /// Transforms, skinned vertices and dynamic objects update independently.
+    fn geometry_revision(&self) -> u64 {
+        0
+    }
+    fn widgets(&self) -> &[ui::Widget] {
+        &[]
+    }
+    fn ui_event(&mut self, _event: ui::UiEvent) {}
     fn dynamic(&self) -> &[DynamicObject] {
         &[]
     }

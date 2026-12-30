@@ -1,5 +1,6 @@
 use crate::{Cuboid, Material, Result};
 use glam::{Vec2, Vec3};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {
@@ -16,13 +17,14 @@ pub struct Mesh {
     pub indices: Vec<u32>,
 }
 
-/// Mesh contents are immutable after upload. A game may move or hide a model.
+/// Use [Model::update_vertices] for deformation after upload. Topology is fixed.
 #[derive(Clone, Debug)]
 pub struct Model {
     pub key: &'static str,
     pub mesh: Mesh,
     pub translation: Vec3,
     pub visible: bool,
+    pub(crate) vertex_revision: u64,
 }
 
 impl Model {
@@ -32,7 +34,27 @@ impl Model {
             mesh,
             translation: Vec3::ZERO,
             visible: true,
+            vertex_revision: 0,
         }
+    }
+
+    /// Replace the vertex stream atomically, retaining the old pose on error.
+    pub fn update_vertices(&mut self, vertices: Vec<Vertex>) -> Result<()> {
+        if vertices.len() != self.mesh.vertices.len() {
+            return Err("vertex count changed after upload".into());
+        }
+        if vertices == self.mesh.vertices {
+            return Ok(());
+        }
+        let old = std::mem::replace(&mut self.mesh.vertices, vertices);
+        if let Err(error) = self.mesh.validate() {
+            self.mesh.vertices = old;
+            return Err(error);
+        }
+        // Independently posed clones must never look identical to the renderer.
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        self.vertex_revision = NEXT.fetch_add(1, Ordering::Relaxed);
+        Ok(())
     }
 }
 

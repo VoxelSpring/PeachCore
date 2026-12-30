@@ -1,5 +1,6 @@
 use super::*;
 use crate::Cuboid;
+use crate::ui::{UiEvent, Widget};
 use glam::Vec3;
 use peach_core::{Input, Tick};
 
@@ -9,8 +10,23 @@ struct TestGame {
     fps: bool,
     view: u8,
     overlay: crate::Overlay,
+    widgets: Vec<Widget>,
+    events: Vec<UiEvent>,
 }
 impl Game for TestGame {
+    fn widgets(&self) -> &[Widget] {
+        &self.widgets
+    }
+    fn ui_event(&mut self, event: UiEvent) {
+        self.events.push(event);
+        if let UiEvent::Change(id, value) = event {
+            self.widgets
+                .iter_mut()
+                .find(|w| w.id == id)
+                .unwrap()
+                .set_value(value);
+        }
+    }
     fn first_person(&self) -> bool {
         self.fps
     }
@@ -70,6 +86,75 @@ fn input(host: &mut Host<TestGame>, milliseconds: u64) -> Input {
     input
 }
 const SIZE: Vec2 = Vec2::new(640., 360.);
+
+#[test]
+fn game_buttons_require_release_on_the_same_id_without_leaking_shots() {
+    use TouchPhase::*;
+    let mut host = fps();
+    let at = Vec2::new(88., 96.);
+    host.game.widgets.push(Widget::button("bag", "背包"));
+    host.pointer(Pointer::Mouse, Started, at, SIZE);
+    host.pointer(Pointer::Mouse, Ended, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Mouse, Started, at, SIZE);
+    host.game.widgets[0].id = "shop";
+    host.sync_overlay();
+    host.pointer(Pointer::Mouse, Ended, at, SIZE);
+    assert!(host.game.events.is_empty());
+    host.pointer(Pointer::Mouse, Started, at, SIZE);
+    host.pointer(Pointer::Mouse, Ended, at, SIZE);
+    assert_eq!(host.game.events, [UiEvent::Click("shop")]);
+    assert_eq!(input(&mut host, 20), Input::default());
+    host.captured = true;
+    host.pointer(Pointer::Mouse, Started, at, SIZE);
+    assert!(input(&mut host, 40).pressed(Button::Primary));
+    host.key(KeyCode::Tab, true);
+    assert!(!host.captured);
+    host.key(KeyCode::Enter, true);
+    assert_eq!(host.game.events.len(), 2);
+    host.pointer(Pointer::Touch(1), Started, at, SIZE);
+    host.pointer(Pointer::Touch(1), Cancelled, at, SIZE);
+    host.pointer(Pointer::Touch(2), Started, at, SIZE);
+    host.pointer(Pointer::Touch(2), Ended, at, SIZE);
+    assert_eq!(host.game.events.len(), 3);
+    assert_eq!(input(&mut host, 20), Input::default());
+}
+
+#[test]
+fn game_slider_follows_its_finger_and_releases_on_pause() {
+    use TouchPhase::*;
+    let mut host = host();
+    host.game.widgets = vec![
+        Widget::label("title", "背包"),
+        Widget::slider("gain", "音量", 0.5).place([0.; 2], [180., 72.], [144., 48.]),
+    ];
+    let at = Vec2::new(252., 96.);
+    let owner = Pointer::Touch(1);
+    host.pointer(owner, Started, at, SIZE);
+    host.pointer(Pointer::Touch(2), Started, at + Vec2::X * 60., SIZE);
+    host.pointer(Pointer::Touch(2), Ended, Vec2::ZERO, SIZE);
+    assert!(host.game.events.is_empty());
+    host.pointer(owner, Moved, at + Vec2::X * 200., SIZE);
+    host.pointer(owner, Moved, at - Vec2::X * 200., SIZE);
+    assert_eq!(
+        host.game.events,
+        [UiEvent::Change("gain", 1.), UiEvent::Change("gain", 0.)]
+    );
+    host.toggle_menu();
+    host.toggle_menu();
+    host.pointer(owner, Ended, at, SIZE);
+    assert_eq!(host.game.events.len(), 2);
+    assert_eq!(input(&mut host, 20), Input::default());
+    host.key(KeyCode::Tab, true);
+    host.key(KeyCode::ArrowRight, true);
+    assert_eq!(
+        host.game.events.last(),
+        Some(&UiEvent::Change("gain", 0.05))
+    );
+    host.game.overlay.results = Some(crate::Results::default());
+    host.sync_overlay();
+    host.key(KeyCode::ArrowRight, true);
+    assert_eq!(host.game.events.len(), 3);
+}
 
 #[test]
 fn held_keys_release_and_focus_discards_stale_input() {
