@@ -1,0 +1,62 @@
+name: PeachCore
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+          - platform: windows
+            os: windows-2025
+          - platform: android
+            os: ubuntu-24.04
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve pinned Rust toolchain
+        run: rustup show active-toolchain && rustc -Vv
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-${{ matrix.platform }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}
+      - name: Format and isolate simulation dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          cargo fmt --all --check
+          cargo tree --locked -p peach-core --edges normal | tee core-deps.txt
+          if grep -Eq 'wgpu|winit|peach-client|peach-voxel' core-deps.txt; then exit 1; fi
+          cargo test --locked -p peach-core
+      - name: Test host code
+        if: matrix.platform != 'android'
+        run: |
+          cargo test --locked --workspace
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Build Android ARM64 shared library
+        if: matrix.platform == 'android'
+        run: |
+          rustup target add aarch64-linux-android
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          cargo build --locked -p sprout --lib --target aarch64-linux-android
+          readelf -h target/aarch64-linux-android/debug/libsprout.so | grep AArch64

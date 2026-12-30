@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/peach-core", "crates/peach-client", "samples/sprout"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license-file = "LICENSE"
+publish = false
+
+[workspace.dependencies]
+peach-core = { path = "crates/peach-core" }
+peach-client = { path = "crates/peach-client" }
+glam = "=0.34.4"
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "wgsl", "vulkan", "dx12"] }
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11", "android-native-activity"] }
+bytemuck = { version = "1.23", features = ["derive"] }
+pollster = "0.4"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "debuginfo"

@@ -1,0 +1,11 @@
+/target/
+/local.properties
+.gradle/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+/.idea/
+/.vscode/
+/artifacts/

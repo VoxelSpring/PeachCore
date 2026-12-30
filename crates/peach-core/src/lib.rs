@@ -1,0 +1,8 @@
+//! Fixed-step simulation and spatial math shared by headless and windowed games.
+#![forbid(unsafe_code)]
+
+mod clock;
+mod spatial;
+
+pub use clock::{Action, Button, Clock, Frame, HZ, Input, Tick};
+pub use spatial::{Camera, Hit, Ray};

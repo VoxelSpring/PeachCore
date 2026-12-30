@@ -1,0 +1,18 @@
+[package]
+name = "sprout"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+peach-core.workspace = true
+peach-client.workspace = true
+glam.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit.workspace = true
