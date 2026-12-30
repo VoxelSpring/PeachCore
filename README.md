@@ -8,6 +8,8 @@
 
 **让玩家对世界的每一次改变，都能被看见、被使用、被记住。** 这是我们衡量桃核的标准。
 
+我们希望创作者把精力放在玩法设计与试玩上，由 AI Agent 主写引擎和游戏代码。从[长期开发计划](docs/roadmap.md)了解大型多人 FPS、持久开放世界与 AI 开发的目标。准备动手时可从 [Agent 开发入口](AGENTS.md)查找源码、测试与任务示例。
+
 [引擎设计书](docs/design.md) · [技术架构](docs/architecture.md) · [视觉与交互](docs/visual-system.md) · [开发路线](docs/validation.md)
 
 ## 我们想让开发者创造什么
