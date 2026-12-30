@@ -96,7 +96,7 @@ fn aim_stays_centered_at_different_aspect_ratios() {
 #[test]
 fn rays_use_metric_distance_and_handle_parallel_axes() {
     let ray = Ray::new(Vec3::ZERO, -Vec3::Z * 2., 12.).unwrap();
-    let box_at = |z| ray.hit_box(Vec3::new(-1., -1., -z - 1.), Vec3::new(1., 1., -z));
+    let box_at = |z: f32| ray.hit_box(Vec3::new(-1., -1., -z - 1.), Vec3::new(1., 1., -z));
     assert_eq!(box_at(4.).unwrap().normal, Vec3::Z);
     assert_eq!(box_at(12.).unwrap().distance, 12.);
     assert!(box_at(12.1).is_none());
