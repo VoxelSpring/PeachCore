@@ -147,10 +147,9 @@ impl Offscreen {
             return Err("render a frame before reading depth".into());
         }
         let mut bytes = self.read(&self.gpu.targets.opaque.target, TextureAspect::DepthOnly)?;
-        for pixel in bytes.chunks_exact_mut(4) {
-            let d = f32::from_le_bytes(pixel.try_into().unwrap());
-            let gray = depth_gray(d);
-            pixel.copy_from_slice(&[gray, gray, gray, 255]);
+        for pixel in bytes.as_chunks_mut::<4>().0 {
+            let gray = depth_gray(f32::from_le_bytes(*pixel));
+            *pixel = [gray, gray, gray, 255];
         }
         Ok(bytes)
     }

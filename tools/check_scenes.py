@@ -1,6 +1,5 @@
 """Verify the W1–W3 DX12 readbacks and retain evidence even on failure."""
 import json
-from pathlib import Path
 from statistics import mean
 
 from check_frames import HEIGHT, ROOT, expect_rgb, read, verify, write_png

@@ -348,7 +348,7 @@ mod tests {
     fn cube_has_one_indexed_quad_per_unit_face() {
         let arena = Arena::with_cube();
         assert_eq!((arena.vertices.len(), arena.indices.len()), (24, 36));
-        for face in arena.indices.chunks_exact(6) {
+        for face in arena.indices.as_chunks::<6>().0 {
             for index in face {
                 let v = arena.vertices[*index as usize];
                 let p = v.position_kind;

@@ -126,13 +126,9 @@ impl Mesh {
                 .into());
             }
         }
-        for (i, indices) in self.indices.chunks_exact(3).enumerate() {
-            let at = |n: usize| self.vertices[indices[n] as usize].position;
-            if (at(1) - at(0))
-                .cross(at(2) - at(0))
-                .try_normalize()
-                .is_none()
-            {
+        for (i, triangle) in self.indices.as_chunks::<3>().0.iter().enumerate() {
+            let [a, b, c] = triangle.map(|index| self.vertices[index as usize].position);
+            if (b - a).cross(c - a).try_normalize().is_none() {
                 return Err(format!("triangle {i} has zero or invalid area").into());
             }
         }
