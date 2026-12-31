@@ -1,5 +1,7 @@
 //! Bounded, nonblocking front end to a single disk and meshing worker.
-use crate::{Chunk, ChunkMesh, VoxelHit, VoxelWorld, address, mesh::NEIGHBORS, storage::validate_key};
+use crate::{
+    Chunk, ChunkMesh, VoxelHit, VoxelWorld, address, mesh::NEIGHBORS, storage::validate_key,
+};
 use glam::IVec3;
 use peach_core::Ray;
 use std::{
@@ -24,7 +26,11 @@ pub struct RuntimeConfig {
 
 impl Default for RuntimeConfig {
     fn default() -> Self {
-        Self { max_resident: 128, max_pending: 64, max_meshes_per_poll: 2 }
+        Self {
+            max_resident: 128,
+            max_pending: 64,
+            max_meshes_per_poll: 2,
+        }
     }
 }
 
@@ -47,15 +53,25 @@ pub struct RuntimeStats {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuntimeCompletion {
-    Edited { request: u64, cell: IVec3, block: u16 },
-    Flushed { request: u64 },
-    Shutdown { request: u64 },
+    Edited {
+        request: u64,
+        cell: IVec3,
+        block: u16,
+    },
+    Flushed {
+        request: u64,
+    },
+    Shutdown {
+        request: u64,
+    },
 }
 
 impl RuntimeCompletion {
     pub fn request(&self) -> u64 {
         match *self {
-            Self::Edited { request, .. } | Self::Flushed { request } | Self::Shutdown { request } => request,
+            Self::Edited { request, .. }
+            | Self::Flushed { request }
+            | Self::Shutdown { request } => request,
         }
     }
 }
@@ -86,8 +102,15 @@ struct Interest {
 
 #[derive(Clone, Copy)]
 enum Command {
-    Edit { request: u64, cell: IVec3, block: u16 },
-    Flush { request: u64, shutdown: bool },
+    Edit {
+        request: u64,
+        cell: IVec3,
+        block: u16,
+    },
+    Flush {
+        request: u64,
+        shutdown: bool,
+    },
 }
 
 impl Command {
@@ -148,7 +171,10 @@ pub struct VoxelRuntime {
 }
 
 fn busy() -> io::Error {
-    io::Error::new(io::ErrorKind::WouldBlock, "voxel runtime is busy; poll and retry")
+    io::Error::new(
+        io::ErrorKind::WouldBlock,
+        "voxel runtime is busy; poll and retry",
+    )
 }
 
 impl VoxelRuntime {
@@ -164,17 +190,27 @@ impl VoxelRuntime {
             || config.max_meshes_per_poll == 0
             || config.max_meshes_per_poll > config.max_resident
         {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid voxel runtime budgets"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid voxel runtime budgets",
+            ));
         }
         let shared = Arc::new(Shared::default());
         let work = shared.clone();
         let root = root.as_ref().to_path_buf();
-        let thread = thread::Builder::new().name("peach-voxel".into()).spawn(move || {
-            worker::run(root, generate, work);
-        })?;
+        let thread = thread::Builder::new()
+            .name("peach-voxel".into())
+            .spawn(move || {
+                worker::run(root, generate, work);
+            })?;
         Ok(Self {
-            config, shared, thread: Some(thread), view: VoxelWorld::default(),
-            visible: BTreeSet::new(), desired: BTreeSet::new(), removed: Vec::new(),
+            config,
+            shared,
+            thread: Some(thread),
+            view: VoxelWorld::default(),
+            visible: BTreeSet::new(),
+            desired: BTreeSet::new(),
+            removed: Vec::new(),
             stats: RuntimeStats::default(),
         })
     }
@@ -187,7 +223,10 @@ impl VoxelRuntime {
             validate_key(key)?;
             desired.insert(key.to_array());
             if desired.len() > self.config.max_resident {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "interest exceeds residency budget"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "interest exceeds residency budget",
+                ));
             }
         }
         if desired == self.desired {
@@ -195,11 +234,22 @@ impl VoxelRuntime {
         }
         let mut state = self.shared.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.closing || state.stats.stopped {
-            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "voxel runtime is closing"));
+            return Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "voxel runtime is closing",
+            ));
         }
-        let epoch = state.interest.epoch.checked_add(1).ok_or_else(|| io::Error::other("interest epoch exhausted"))?;
+        let epoch = state
+            .interest
+            .epoch
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("interest epoch exhausted"))?;
         let required = desired.iter().map(|&key| (key, state.sequence)).collect();
-        state.interest = Interest { epoch, keys: desired.clone(), required };
+        state.interest = Interest {
+            epoch,
+            keys: desired.clone(),
+            required,
+        };
         state.stats.discarded_meshes += state.updates.len() as u64;
         state.updates.clear();
         state.stats.idle = false;
@@ -217,7 +267,9 @@ impl VoxelRuntime {
     }
 
     pub fn get(&self, cell: IVec3) -> Option<u16> {
-        self.visible.contains(&address(cell).0).then(|| self.view.get(cell))
+        self.visible
+            .contains(&address(cell).0)
+            .then(|| self.view.get(cell))
     }
 
     pub fn cells_in_chunk(&self, key: IVec3) -> impl Iterator<Item = (IVec3, u16)> + '_ {
@@ -237,19 +289,32 @@ impl VoxelRuntime {
     pub fn try_edit(&mut self, cell: IVec3, block: u16) -> io::Result<u64> {
         let key = address(cell).0;
         if !self.visible.contains(&key) || !self.desired.contains(&key) {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "chunk has no published resident snapshot"));
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "chunk has no published resident snapshot",
+            ));
         }
-        self.submit(|request| Command::Edit { request, cell, block })
+        self.submit(|request| Command::Edit {
+            request,
+            cell,
+            block,
+        })
     }
 
     pub fn flush(&mut self) -> io::Result<u64> {
-        self.submit(|request| Command::Flush { request, shutdown: false })
+        self.submit(|request| Command::Flush {
+            request,
+            shutdown: false,
+        })
     }
 
     /// A failed flush reports Error and reopens submissions for a retry.
     /// A successful Shutdown confirmation means all accepted edits were saved.
     pub fn shutdown(&mut self) -> io::Result<u64> {
-        self.submit(|request| Command::Flush { request, shutdown: true })
+        self.submit(|request| Command::Flush {
+            request,
+            shutdown: true,
+        })
     }
 
     /// Retry a failed load or eviction after fixing the reported I/O error.
@@ -257,7 +322,10 @@ impl VoxelRuntime {
     pub fn retry(&mut self) -> io::Result<()> {
         let mut state = self.shared.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.closing || state.stats.stopped {
-            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "voxel runtime is closing"));
+            return Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "voxel runtime is closing",
+            ));
         }
         state.stats.idle = false;
         state.wake = state.wake.wrapping_add(1);
@@ -269,12 +337,18 @@ impl VoxelRuntime {
     fn submit(&mut self, make: impl FnOnce(u64) -> Command) -> io::Result<u64> {
         let mut state = self.shared.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.closing || state.stats.stopped {
-            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "voxel runtime is closing"));
+            return Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "voxel runtime is closing",
+            ));
         }
         if state.outstanding >= self.config.max_pending {
             return Err(busy());
         }
-        let request = state.sequence.checked_add(1).ok_or_else(|| io::Error::other("request sequence exhausted"))?;
+        let request = state
+            .sequence
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("request sequence exhausted"))?;
         let command = make(request);
         if let Command::Edit { cell, .. } = command {
             let key = IVec3::from_array(address(cell).0);
@@ -292,7 +366,8 @@ impl VoxelRuntime {
         state.sequence = request;
         state.commands.push_back(command);
         state.outstanding += 1;
-        state.stats.pending_commands_peak = state.stats.pending_commands_peak.max(state.outstanding);
+        state.stats.pending_commands_peak =
+            state.stats.pending_commands_peak.max(state.outstanding);
         state.stats.idle = false;
         state.wake = state.wake.wrapping_add(1);
         self.stats.idle = false;
@@ -301,12 +376,20 @@ impl VoxelRuntime {
         Ok(request)
     }
 
-    pub fn is_stopped(&self) -> bool { self.stats.stopped }
+    pub fn is_stopped(&self) -> bool {
+        self.stats.stopped
+    }
 
-    pub fn stats(&self) -> RuntimeStats { self.stats }
+    pub fn stats(&self) -> RuntimeStats {
+        self.stats
+    }
 
     pub fn poll(&mut self) -> RuntimeBatch {
-        let mut batch = RuntimeBatch { removed: std::mem::take(&mut self.removed), stats: self.stats, ..RuntimeBatch::default() };
+        let mut batch = RuntimeBatch {
+            removed: std::mem::take(&mut self.removed),
+            stats: self.stats,
+            ..RuntimeBatch::default()
+        };
         let mut state = match self.shared.state.try_lock() {
             Ok(state) => state,
             Err(TryLockError::WouldBlock) => return batch,
@@ -319,13 +402,17 @@ impl VoxelRuntime {
                     batch.completed.push(done);
                 }
                 Notice::Error(error) => {
-                    if error.request.is_some() { state.outstanding = state.outstanding.saturating_sub(1); }
+                    if error.request.is_some() {
+                        state.outstanding = state.outstanding.saturating_sub(1);
+                    }
                     batch.errors.push(error);
                 }
             }
         }
         while batch.meshes.len() < self.config.max_meshes_per_poll {
-            let Some((key, update)) = state.updates.pop_first() else { break };
+            let Some((key, update)) = state.updates.pop_first() else {
+                break;
+            };
             if update.epoch != state.interest.epoch
                 || !state.interest.keys.contains(&key)
                 || update.applied < state.interest.required[&key]
@@ -334,8 +421,11 @@ impl VoxelRuntime {
                 continue;
             }
             self.visible.insert(key);
-            if let Some(chunk) = update.chunk { self.view.chunks.insert(key, chunk); }
-            else { self.view.chunks.remove(&key); }
+            if let Some(chunk) = update.chunk {
+                self.view.chunks.insert(key, chunk);
+            } else {
+                self.view.chunks.remove(&key);
+            }
             batch.meshes.push(update.mesh);
         }
         self.stats = state.stats;
@@ -357,7 +447,12 @@ impl VoxelRuntime {
             state.stats.idle = false;
             state.closing = true;
             batch.stats = self.stats;
-            batch.errors.push(RuntimeError { request: None, key: None, kind: io::ErrorKind::Other, message: "voxel worker panicked; saving was not confirmed".into() });
+            batch.errors.push(RuntimeError {
+                request: None,
+                key: None,
+                kind: io::ErrorKind::Other,
+                message: "voxel worker panicked; saving was not confirmed".into(),
+            });
         }
         batch
     }

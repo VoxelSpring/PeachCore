@@ -160,10 +160,7 @@ mod tests {
         });
         assert!(level.world().is_err());
         level.blocks.remove(0);
-        assert_eq!(
-            level.world().unwrap().get(IVec3::new(4095, 255, 4095)),
-            1
-        );
+        assert_eq!(level.world().unwrap().get(IVec3::new(4095, 255, 4095)), 1);
         assert!(serde_json::to_vec(&level).unwrap().len() < MAX_BYTES - MAX_OBJECT_BYTES);
     }
 
@@ -190,7 +187,12 @@ mod tests {
         let mut level: Scene = serde_json::from_str(include_str!("../../demo.json")).unwrap();
         assert!(check(&level).unwrap()["faces"].as_u64().unwrap() > 0);
         let [x, z] = level.spawn;
-        for cell in [[x, 1, z], [-1, 0, 0], [0, MAX_HEIGHT, 0], level.blocks[0].cell] {
+        for cell in [
+            [x, 1, z],
+            [-1, 0, 0],
+            [0, MAX_HEIGHT, 0],
+            level.blocks[0].cell,
+        ] {
             level.blocks.push(Block { cell, block: 1 });
             assert!(level.world().is_err());
             level.blocks.pop();

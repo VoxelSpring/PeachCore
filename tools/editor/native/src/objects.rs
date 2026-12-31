@@ -62,11 +62,8 @@ impl Scene {
             p.is_finite()
                 && p.cmpge(Vec3::splat(-0.0001)).all()
                 && p.cmple(
-                    Vec3::new(
-                        self.size[0] as f32,
-                        MAX_HEIGHT as f32,
-                        self.size[1] as f32,
-                    ) + Vec3::splat(0.0001),
+                    Vec3::new(self.size[0] as f32, MAX_HEIGHT as f32, self.size[1] as f32)
+                        + Vec3::splat(0.0001),
                 )
                 .all()
         };

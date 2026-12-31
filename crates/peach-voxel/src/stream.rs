@@ -46,7 +46,11 @@ impl VoxelWorld {
                 snapshot.chunks.insert(id, chunk.clone());
             }
         }
-        MeshJob { snapshot, key, stamp: None }
+        MeshJob {
+            snapshot,
+            key,
+            stamp: None,
+        }
     }
 }
 

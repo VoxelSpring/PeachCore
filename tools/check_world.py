@@ -13,8 +13,10 @@ def main():
     try:
         result = subprocess.run(
             ['target/debug/peach.exe', 'world-benchmark', str(parent / 'pages')],
-            check=True, capture_output=True, text=True, encoding='utf-8', timeout=600,
+            capture_output=True, text=True, encoding='utf-8', timeout=600,
         )
+        if result.returncode:
+            raise RuntimeError(f'World workload failed: {result.stdout}\n{result.stderr}')
         report = json.loads(result.stdout)
         assert report['schema'] == 'peach.world-benchmark/1'
         assert report['status'] == 'passed'

@@ -12,7 +12,11 @@ use peach_core::{
 use peach_save::SaveStore;
 use peach_voxel::{CHUNK_SIZE, VoxelWorld};
 use serde_json::{Value, json};
-use std::{collections::{BTreeMap, BTreeSet, HashMap}, path::Path, time::Instant};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::Path,
+    time::Instant,
+};
 mod terrain;
 
 #[derive(Default, Clone, Copy)]
@@ -113,9 +117,16 @@ impl Preview {
     pub fn new(level: Scene, saves: SaveStore) -> Result<Self> {
         let objects = level.objects()?;
         let world = level.world()?;
-        let block_indices = level.blocks.iter().enumerate().map(|(i, b)| (b.cell, i)).collect();
-        let terrain_jobs = (world.chunk_count() > terrain::MAX_PARTS || level.blocks.len() > 16_384)
-            .then(terrain::TerrainJobs::new).transpose()?;
+        let block_indices = level
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(i, b)| (b.cell, i))
+            .collect();
+        let terrain_jobs = (world.chunk_count() > terrain::MAX_PARTS
+            || level.blocks.len() > 16_384)
+            .then(terrain::TerrainJobs::new)
+            .transpose()?;
         let player = Character::new(level.start());
         let [x, z] = level.size.map(|n| n as f32);
         let mut game = Self {
@@ -168,7 +179,9 @@ impl Preview {
         game.rebuild_bounds();
         if game.terrain_jobs.is_none() {
             let keys: Vec<_> = game.world.chunk_keys().collect();
-            for key in keys { game.rebuild_chunk(key); }
+            for key in keys {
+                game.rebuild_chunk(key);
+            }
         } else {
             game.prepare_terrain();
         }
@@ -210,7 +223,12 @@ impl Preview {
 
     fn rebuild_bounds(&mut self) {
         let [x, z] = self.level.size.map(|n| n as f32);
-        let wall = |x1, z1, x2, z2| Collider::aabb(Vec3::new(x1, 0., z1), Vec3::new(x2, scene::MAX_HEIGHT as f32 + 8., z2));
+        let wall = |x1, z1, x2, z2| {
+            Collider::aabb(
+                Vec3::new(x1, 0., z1),
+                Vec3::new(x2, scene::MAX_HEIGHT as f32 + 8., z2),
+            )
+        };
         self.colliders.clear();
         self.colliders.extend([
             Collider::aabb(Vec3::new(0., -0.5, 0.), Vec3::new(x, 0., z)),
@@ -256,36 +274,54 @@ impl Preview {
     /// Poll at most two results and queue at most two neighborhood snapshots.
     /// The complete finite document stays authoritative; GPU geometry is local.
     pub(crate) fn prepare_terrain(&mut self) {
-        if self.terrain_jobs.is_none() { return; }
-        let center = self.player.feet.floor().as_ivec3().div_euclid(IVec3::splat(CHUNK_SIZE));
+        if self.terrain_jobs.is_none() {
+            return;
+        }
+        let center = self
+            .player
+            .feet
+            .floor()
+            .as_ivec3()
+            .div_euclid(IVec3::splat(CHUNK_SIZE));
         if self.terrain_center != Some(center.to_array()) {
-            let mut wanted: Vec<_> = self.world.chunk_keys().filter(|key| {
-                let delta = *key-center;
-                delta.x.abs() <= 4 && delta.z.abs() <= 4 && delta.y.abs() <= 2
-            }).collect();
-            wanted.sort_by_key(|key| ((*key-center).length_squared(), key.to_array()));
+            let mut wanted: Vec<_> = self
+                .world
+                .chunk_keys()
+                .filter(|key| {
+                    let delta = *key - center;
+                    delta.x.abs() <= 4 && delta.z.abs() <= 4 && delta.y.abs() <= 2
+                })
+                .collect();
+            wanted.sort_by_key(|key| ((*key - center).length_squared(), key.to_array()));
             wanted.truncate(terrain::MAX_PARTS);
             self.terrain_wanted = wanted.into_iter().map(|key| key.to_array()).collect();
-            self.chunks.retain(|key, _| self.terrain_wanted.contains(key));
-            self.terrain_ready.retain(|key| self.terrain_wanted.contains(key));
+            self.chunks
+                .retain(|key, _| self.terrain_wanted.contains(key));
+            self.terrain_ready
+                .retain(|key| self.terrain_wanted.contains(key));
             self.terrain_center = Some(center.to_array());
             self.publish_parts();
         }
         let jobs = self.terrain_jobs.as_mut().expect("meshing enabled");
         let mut changed = false;
         for _ in 0..2 {
-            let Some(built) = jobs.poll() else { break; };
-            if !self.terrain_wanted.contains(&built.key) ||
-                self.terrain_revisions.get(&built.key).copied().unwrap_or(0) != built.revision {
+            let Some(built) = jobs.poll() else {
+                break;
+            };
+            if !self.terrain_wanted.contains(&built.key)
+                || self.terrain_revisions.get(&built.key).copied().unwrap_or(0) != built.revision
+            {
                 self.stats.discarded_meshes += 1;
                 continue;
             }
             self.terrain_ready.insert(built.key);
-            if built.mesh.indices.is_empty() { self.chunks.remove(&built.key); }
-            else {
-                let [x,y,z] = built.key;
-                let mut part = MeshPart::new(format!("terrain/{x}/{y}/{z}"), built.mesh).expect("voxel faces form a valid mesh");
-                part.translation = (IVec3::from_array(built.key)*CHUNK_SIZE).as_vec3();
+            if built.mesh.indices.is_empty() {
+                self.chunks.remove(&built.key);
+            } else {
+                let [x, y, z] = built.key;
+                let mut part = MeshPart::new(format!("terrain/{x}/{y}/{z}"), built.mesh)
+                    .expect("voxel faces form a valid mesh");
+                part.translation = (IVec3::from_array(built.key) * CHUNK_SIZE).as_vec3();
                 self.chunks.insert(built.key, part);
             }
             self.stats.rebuilt_chunks += 1;
@@ -294,14 +330,24 @@ impl Preview {
         }
         for &key in &self.terrain_wanted {
             if !self.terrain_ready.contains(&key) {
-                jobs.submit(&self.world, key, self.terrain_revisions.get(&key).copied().unwrap_or(0));
+                jobs.submit(
+                    &self.world,
+                    key,
+                    self.terrain_revisions.get(&key).copied().unwrap_or(0),
+                );
             }
         }
-        if changed { self.publish_parts(); }
+        if changed {
+            self.publish_parts();
+        }
     }
 
     pub(crate) fn terrain_settled(&self) -> bool {
-        self.terrain_jobs.is_none() || self.terrain_wanted.iter().all(|key| self.terrain_ready.contains(key))
+        self.terrain_jobs.is_none()
+            || self
+                .terrain_wanted
+                .iter()
+                .all(|key| self.terrain_ready.contains(key))
     }
 
     pub fn stats(&self) -> PreviewStats {
@@ -322,7 +368,9 @@ impl Preview {
             for y in min.y..=max.y {
                 for x in min.x..=max.x {
                     let cell = IVec3::new(x, y, z);
-                    if self.world.get(cell) != 0 { colliders.push(solid(cell)); }
+                    if self.world.get(cell) != 0 {
+                        colliders.push(solid(cell));
+                    }
                 }
             }
         }
@@ -372,7 +420,11 @@ impl Preview {
             if self.world.get(pos) != 0
                 || self.level.blocks.len() >= MAX_BLOCKS
                 || (self.world.chunk_count() >= scene::MAX_CHUNKS
-                    && self.world.cells_in_chunk(pos.div_euclid(IVec3::splat(CHUNK_SIZE))).next().is_none())
+                    && self
+                        .world
+                        .cells_in_chunk(pos.div_euclid(IVec3::splat(CHUNK_SIZE)))
+                        .next()
+                        .is_none())
                 || solid(pos).overlaps(self.player.feet)
             {
                 return false;
@@ -386,13 +438,18 @@ impl Preview {
                 return false;
             };
             self.level.blocks.swap_remove(i);
-            if let Some(moved) = self.level.blocks.get(i) { self.block_indices.insert(moved.cell, i); }
+            if let Some(moved) = self.level.blocks.get(i) {
+                self.block_indices.insert(moved.cell, i);
+            }
             0
         };
         self.world.set(pos, block);
         if self.terrain_jobs.is_none() && self.world.chunk_count() > terrain::MAX_PARTS {
             match terrain::TerrainJobs::new() {
-                Ok(jobs) => { self.terrain_jobs = Some(jobs); self.chunk_colliders.clear(); }
+                Ok(jobs) => {
+                    self.terrain_jobs = Some(jobs);
+                    self.chunk_colliders.clear();
+                }
                 Err(error) => eprintln!("Cannot start background terrain meshing: {error}"),
             }
         }
@@ -410,9 +467,14 @@ impl Preview {
             if self.terrain_jobs.is_some() {
                 *self.terrain_revisions.entry(key.to_array()).or_default() += 1;
                 self.terrain_ready.remove(&key.to_array());
-            } else { self.rebuild_chunk(key); }
+            } else {
+                self.rebuild_chunk(key);
+            }
         }
-        if self.terrain_jobs.is_some() { self.terrain_center = None; self.prepare_terrain(); }
+        if self.terrain_jobs.is_some() {
+            self.terrain_center = None;
+            self.prepare_terrain();
+        }
         self.publish_parts();
         self.cues.push(if place { Cue::Wood } else { Cue::Off });
         self.controls[1].text = "未保存".into();
@@ -421,10 +483,10 @@ impl Preview {
 
     fn persist(&self) -> Result<u64> {
         let bytes = serde_json::to_vec(&self.level)?;
-        if bytes.len() > scene::MAX_BYTES { return Err("scene exceeds save/import byte limit".into()); }
-        Ok(self
-            .saves
-            .save("world", 1, &bytes)?)
+        if bytes.len() > scene::MAX_BYTES {
+            return Err("scene exceeds save/import byte limit".into());
+        }
+        Ok(self.saves.save("world", 1, &bytes)?)
     }
 }
 
@@ -539,36 +601,44 @@ mod tests {
         let deadline = Instant::now() + std::time::Duration::from_secs(10);
         loop {
             game.prepare_terrain();
-            if game.terrain_settled() { break; }
-            assert!(Instant::now() < deadline, "background terrain did not settle");
+            if game.terrain_settled() {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "background terrain did not settle"
+            );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
 
     #[test]
     fn large_scene_meshes_follow_the_player_and_reject_old_edits() {
-        let blocks: Vec<_> = (0..180).map(|x| json!({"cell":[x*16,0,16],"block":1})).collect();
+        let blocks: Vec<_> = (0..180)
+            .map(|x| json!({"cell":[x*16,0,16],"block":1}))
+            .collect();
         let scene = serde_json::from_value(json!({
             "schema":"peach.scene/1","size":[4096,32],"spawn":[0,0],"blocks":blocks
-        })).unwrap();
+        }))
+        .unwrap();
         let mut game = Preview::new(scene, SaveStore::new(std::env::temp_dir())).unwrap();
         assert!(game.terrain_jobs.is_some());
         assert!(game.chunks.is_empty());
         settle(&mut game);
-        assert!(game.chunks.contains_key(&[0,0,1]));
+        assert!(game.chunks.contains_key(&[0, 0, 1]));
         assert!(game.chunks.len() <= terrain::MAX_PARTS);
-        assert!(game.edit(IVec3::new(1,0,16), true));
-        assert!(game.edit(IVec3::new(1,0,16), false));
+        assert!(game.edit(IVec3::new(1, 0, 16), true));
+        assert!(game.edit(IVec3::new(1, 0, 16), false));
         settle(&mut game);
-        assert_eq!(game.world.get(IVec3::new(1,0,16)), 0);
-        assert_eq!(game.chunks[&[0,0,1]].mesh().indices.len(), 36);
-        game.player.feet = Vec3::new(2800.,0.,16.);
+        assert_eq!(game.world.get(IVec3::new(1, 0, 16)), 0);
+        assert_eq!(game.chunks[&[0, 0, 1]].mesh().indices.len(), 36);
+        game.player.feet = Vec3::new(2800., 0., 16.);
         settle(&mut game);
-        assert!(!game.chunks.contains_key(&[0,0,1]));
-        assert!(game.chunks.contains_key(&[175,0,1]));
-        game.player.feet = Vec3::new(0.5,0.,0.5);
+        assert!(!game.chunks.contains_key(&[0, 0, 1]));
+        assert!(game.chunks.contains_key(&[175, 0, 1]));
+        game.player.feet = Vec3::new(0.5, 0., 0.5);
         settle(&mut game);
-        assert!(game.chunks.contains_key(&[0,0,1]));
+        assert!(game.chunks.contains_key(&[0, 0, 1]));
         assert_eq!(game.level.blocks.len(), game.block_indices.len());
     }
     #[test]

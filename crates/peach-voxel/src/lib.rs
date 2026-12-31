@@ -12,7 +12,9 @@ mod storage;
 mod stream;
 
 pub use mesh::{ChunkMesh, Face};
-pub use runtime::{RuntimeBatch, RuntimeCompletion, RuntimeConfig, RuntimeError, RuntimeStats, VoxelRuntime};
+pub use runtime::{
+    RuntimeBatch, RuntimeCompletion, RuntimeConfig, RuntimeError, RuntimeStats, VoxelRuntime,
+};
 pub use stream::{MeshJob, VoxelStream};
 
 pub const CHUNK_SIZE: i32 = 16;

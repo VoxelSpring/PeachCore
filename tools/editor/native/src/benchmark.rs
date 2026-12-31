@@ -2,7 +2,10 @@
 use crate::{preview::Preview, scene::Scene, source};
 use peach_client::{Game, Hud, Offscreen, Result};
 use serde_json::{Value, json};
-use std::{path::Path, time::{Duration, Instant}};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 fn percentile(samples: &[f64], fraction: f64) -> f64 {
     samples[((samples.len() as f64 * fraction).ceil() as usize - 1).min(samples.len() - 1)]
@@ -21,10 +24,12 @@ pub fn run(path: &Path, frames: usize) -> Result<Value> {
             .find(|cell| scene.editable(*cell) && !scene.blocks.iter().any(|b| b.cell == *cell))
     });
     let mut game = Preview::new(scene, peach_save::SaveStore::new(std::env::temp_dir()))?;
-    let deadline = Instant::now()+Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !game.terrain_settled() {
         game.prepare_terrain();
-        if Instant::now() >= deadline { return Err("scene mesh warmup timed out".into()); }
+        if Instant::now() >= deadline {
+            return Err("scene mesh warmup timed out".into());
+        }
         std::thread::sleep(Duration::from_millis(1));
     }
     let mut gpu = Offscreen::new(&game, 1280, 720)?;

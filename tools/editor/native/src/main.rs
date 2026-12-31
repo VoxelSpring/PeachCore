@@ -77,7 +77,11 @@ fn run(args: &[String]) -> Result<Value> {
             benchmark::run(Path::new(&args[1]), frames)
         }
         Some("world-benchmark") if (2..=3).contains(&args.len()) => {
-            let chunks = args.get(2).map(|n| n.parse()).transpose()?.unwrap_or(world_benchmark::DEFAULT_CHUNKS);
+            let chunks = args
+                .get(2)
+                .map(|n| n.parse())
+                .transpose()?
+                .unwrap_or(world_benchmark::DEFAULT_CHUNKS);
             world_benchmark::run(Path::new(&args[1]), chunks)
         }
         _ => Err(format!("usage: peach {}", COMMANDS.join(" | ")).into()),

@@ -8,7 +8,10 @@ use std::{
     collections::BTreeSet,
     fs,
     path::Path,
-    sync::{Arc, atomic::{AtomicU64, Ordering}},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -87,7 +90,7 @@ fn windows(chunks: usize) -> Vec<Vec<IVec3>> {
     for first in (0..chunks).step_by(RESIDENT) {
         let group = first / RESIDENT;
         let mut keys = Vec::new();
-        for local in 0..RESIDENT.min(chunks-first) {
+        for local in 0..RESIDENT.min(chunks - first) {
             keys.push(IVec3::new(
                 (group % 16 * 3 + local % 3) as i32 - 24,
                 (group / 256) as i32 - 1,
@@ -205,7 +208,9 @@ pub fn run(root: &Path, chunks: usize) -> Result<Value> {
     }
     let generated_blocks = generated.load(Ordering::Relaxed);
     if generated_blocks != chunks as u64 * 4096 || disk_pages != chunks {
-        return Err("world workload did not persist every chunk, or regenerated a saved page".into());
+        return Err(
+            "world workload did not persist every chunk, or regenerated a saved page".into(),
+        );
     }
     evidence.waits_ms.sort_by(f64::total_cmp);
     let p95 =

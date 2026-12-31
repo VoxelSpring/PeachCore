@@ -46,20 +46,15 @@ fn edit(directory: &std::path::Path) -> std::io::Result<()> {
 use glam::IVec3;
 use peach_voxel::{RuntimeConfig, VoxelRuntime};
 
-# fn open(directory: &std::path::Path) -> std::io::Result<()> {
-let mut world = VoxelRuntime::open(directory, RuntimeConfig {
-    max_resident: 128,
-    max_pending: 64,
-    max_meshes_per_poll: 2,
-}, |cell| u16::from(cell.y == 0))?;
-world.set_interest([IVec3::ZERO, IVec3::X])?;
-// 在宿主循环中消费批次；首次打开目录也可能通过 errors 报错。
-let batch = world.poll();
-for error in batch.errors { eprintln!("{}", error.message); }
-// batch.meshes 为新网格，batch.removed 为应释放的网格键。
-// 退出时提交 shutdown，并继续 poll 到收到对应请求的 Shutdown。
-# Ok(())
-# }
+fn open(directory: &std::path::Path) -> std::io::Result<VoxelRuntime> {
+    let mut world = VoxelRuntime::open(directory, RuntimeConfig {
+        max_resident: 128,
+        max_pending: 64,
+        max_meshes_per_poll: 2,
+    }, |cell| u16::from(cell.y == 0))?;
+    world.set_interest([IVec3::ZERO, IVec3::X])?;
+    Ok(world)
+}
 ```
 
 | 接口 | 约定 |
@@ -76,7 +71,7 @@ for error in batch.errors { eprintln!("{}", error.message); }
 
 命令额度覆盖直到主线程消费完成或错误通知为止的全部请求，包括已完成但尚未消费的请求。满额返回 `WouldBlock`，调用者应消费后重试，不能丢弃未提交的编辑。默认最多 128 个驻留区块、64 个未消费命令、每次发布 2 个网格，配置范围分别为 1..4096、1..65536、1..驻留预算。格子缓冲、网格、主线程快照和分配器均占内存，区块数乘 8192 只描述一份格子缓冲，不能当成进程内存。
 
-生成器只负责缺失页，必须在重访与重开时保持种子和规则一致；这些参数由宿主保存，不隐式写入页文件。目录开启、生成、读写和网格失败均应检查 `RuntimeBatch::errors`。`Drop` 仅请求尽力后台保存，不阻塞帧，也不保证成功，必须走显式关闭确认。页文件沿用 `PEACHPG1`，旧 `VoxelStream` 和整体存档格式保持兼容。
+生成器只负责缺失页，必须在重访与重开时保持种子和规则一致；这些参数由宿主保存，不隐式写入页文件。目录开启、生成、读写和网格失败均应检查 `RuntimeBatch::errors`。未消费的后台加载/淘汰错误合并为最新一条，请求号对应的完成和错误通知保留到消费，不会被合并。`Drop` 仅请求尽力后台保存，不阻塞帧，也不保证成功，必须走显式关闭确认。页文件沿用 `PEACHPG1`，旧 `VoxelStream` 和整体存档格式保持兼容。
 
 ## 容量验收
 

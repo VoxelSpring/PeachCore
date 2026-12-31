@@ -12,19 +12,29 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("peach-runtime-{}-{stamp}", std::process::id()));
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("peach-runtime-{}-{stamp}", std::process::id()));
         fs::create_dir(&root).unwrap();
         Self(root)
     }
 }
 
 impl Drop for Scratch {
-    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 fn config() -> RuntimeConfig {
-    RuntimeConfig { max_resident: 2, max_pending: 4, max_meshes_per_poll: 1 }
+    RuntimeConfig {
+        max_resident: 2,
+        max_pending: 4,
+        max_meshes_per_poll: 1,
+    }
 }
 
 fn settle(runtime: &mut VoxelRuntime, requests: &[u64]) -> Vec<ChunkMesh> {
@@ -37,8 +47,14 @@ fn settle(runtime: &mut VoxelRuntime, requests: &[u64]) -> Vec<ChunkMesh> {
         assert!(batch.meshes.len() <= 1);
         completed.extend(batch.completed.iter().map(|done| done.request()));
         meshes.extend(batch.meshes);
-        if batch.stats.idle && requests.iter().all(|id| completed.contains(id)) { return meshes; }
-        assert!(Instant::now() < deadline, "runtime did not settle: {:?}", batch.stats);
+        if batch.stats.idle && requests.iter().all(|id| completed.contains(id)) {
+            return meshes;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "runtime did not settle: {:?}",
+            batch.stats
+        );
         thread::sleep(Duration::from_millis(1));
     }
 }
@@ -46,7 +62,9 @@ fn settle(runtime: &mut VoxelRuntime, requests: &[u64]) -> Vec<ChunkMesh> {
 fn failure(runtime: &mut VoxelRuntime) -> RuntimeError {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        if let Some(error) = runtime.poll().errors.into_iter().next() { return error; }
+        if let Some(error) = runtime.poll().errors.into_iter().next() {
+            return error;
+        }
         assert!(Instant::now() < deadline, "missing runtime failure");
         thread::sleep(Duration::from_millis(1));
     }
@@ -61,26 +79,43 @@ fn close(runtime: &mut VoxelRuntime) {
 #[test]
 fn bounds_commands_residency_and_delivery_without_a_world_block_cap() -> io::Result<()> {
     let root = Scratch::new();
-    let cfg = RuntimeConfig { max_pending: 1, ..config() };
+    let cfg = RuntimeConfig {
+        max_pending: 1,
+        ..config()
+    };
     let mut runtime = VoxelRuntime::open(&root.0, cfg, |_| 0)?;
     assert_eq!(runtime.get(IVec3::ZERO), None);
     runtime.set_interest([IVec3::ZERO, IVec3::ZERO, IVec3::X])?;
-    assert!(runtime.set_interest([IVec3::ZERO, IVec3::X, IVec3::Y]).is_err());
+    assert!(
+        runtime
+            .set_interest([IVec3::ZERO, IVec3::X, IVec3::Y])
+            .is_err()
+    );
     settle(&mut runtime, &[]);
     assert_eq!(runtime.get(IVec3::ZERO), Some(0));
     assert_eq!(runtime.resident_keys().count(), 2);
     let edit = runtime.try_edit(IVec3::ZERO, 7)?;
-    assert_eq!(runtime.flush().unwrap_err().kind(), io::ErrorKind::WouldBlock);
+    assert!(!runtime.stats().idle);
+    assert_eq!(
+        runtime.flush().unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
     settle(&mut runtime, &[edit]);
     assert_eq!(runtime.get(IVec3::ZERO), Some(7));
     // Widely separated coordinates allocate only the requested pages.
     let min = IVec3::splat(i32::MIN.div_euclid(16));
     let max = IVec3::splat(i32::MAX.div_euclid(16));
-    for key in [min, max, min, max] { runtime.set_interest([key])?; }
+    for key in [min, max, min, max] {
+        runtime.set_interest([key])?;
+        assert!(!runtime.stats().idle);
+    }
     settle(&mut runtime, &[]);
     assert_eq!(runtime.get(IVec3::splat(i32::MAX)), Some(0));
     assert_eq!(runtime.get(IVec3::ZERO), None);
-    assert_eq!(runtime.try_edit(IVec3::ZERO, 1).unwrap_err().kind(), io::ErrorKind::NotFound);
+    assert_eq!(
+        runtime.try_edit(IVec3::ZERO, 1).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
     assert!(runtime.stats().resident_peak <= 2);
     assert_eq!(runtime.stats().pending_commands_peak, 1);
     assert!(runtime.stats().pending_meshes_peak <= 2);
@@ -102,14 +137,35 @@ fn boundary_edits_reject_old_meshes_and_update_neighbor_snapshots() -> io::Resul
     })?;
     runtime.set_interest([IVec3::ZERO, IVec3::X])?;
     let meshes = settle(&mut runtime, &[]);
-    assert_eq!(meshes.iter().map(|mesh| mesh.faces.len()).sum::<usize>(), 10);
+    assert_eq!(
+        meshes.iter().map(|mesh| mesh.faces.len()).sum::<usize>(),
+        10
+    );
     let cell = IVec3::new(15, 0, 0);
-    let requests = [runtime.try_edit(cell, 0)?, runtime.try_edit(cell, 2)?, runtime.try_edit(cell, 0)?];
+    let requests = [
+        runtime.try_edit(cell, 0)?,
+        runtime.try_edit(cell, 2)?,
+        runtime.try_edit(cell, 0)?,
+    ];
     let meshes = settle(&mut runtime, &requests);
     assert_eq!(runtime.get(cell), Some(0));
     assert_eq!(runtime.get(cell + IVec3::X), Some(1));
-    assert!(meshes.iter().filter(|mesh| mesh.key == IVec3::ZERO).all(|mesh| mesh.faces.is_empty()));
-    assert_eq!(meshes.iter().rev().find(|mesh| mesh.key == IVec3::X).unwrap().faces.len(), 6);
+    assert!(
+        meshes
+            .iter()
+            .filter(|mesh| mesh.key == IVec3::ZERO)
+            .all(|mesh| mesh.faces.is_empty())
+    );
+    assert_eq!(
+        meshes
+            .iter()
+            .rev()
+            .find(|mesh| mesh.key == IVec3::X)
+            .unwrap()
+            .faces
+            .len(),
+        6
+    );
     close(&mut runtime);
     Ok(())
 }
@@ -168,17 +224,31 @@ fn failed_shutdown_retains_edits_and_allows_a_save_retry() -> io::Result<()> {
 fn invalid_budgets_addresses_and_worker_failure_are_explicit() -> io::Result<()> {
     let root = Scratch::new();
     for cfg in [
-        RuntimeConfig { max_resident: 0, ..config() },
-        RuntimeConfig { max_pending: 0, ..config() },
-        RuntimeConfig { max_meshes_per_poll: 3, ..config() },
-    ] { assert!(VoxelRuntime::open(&root.0, cfg, |_| 0).is_err()); }
+        RuntimeConfig {
+            max_resident: 0,
+            ..config()
+        },
+        RuntimeConfig {
+            max_pending: 0,
+            ..config()
+        },
+        RuntimeConfig {
+            max_meshes_per_poll: 3,
+            ..config()
+        },
+    ] {
+        assert!(VoxelRuntime::open(&root.0, cfg, |_| 0).is_err());
+    }
     let mut runtime = VoxelRuntime::open(&root.0, config(), |_| panic!("generator failed"))?;
     assert!(runtime.set_interest([IVec3::splat(i32::MAX)]).is_err());
     runtime.set_interest([IVec3::ZERO])?;
     assert!(failure(&mut runtime).message.contains("panicked"));
     assert!(runtime.is_stopped());
     assert_eq!(runtime.get(IVec3::ZERO), None);
-    assert_eq!(runtime.flush().unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+    assert_eq!(
+        runtime.flush().unwrap_err().kind(),
+        io::ErrorKind::BrokenPipe
+    );
     let not_a_directory = root.0.join("file");
     fs::write(&not_a_directory, b"file")?;
     let mut broken = VoxelRuntime::open(not_a_directory, config(), |_| 0)?;
