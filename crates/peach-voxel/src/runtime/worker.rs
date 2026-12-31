@@ -8,9 +8,9 @@ fn error(shared: &Shared, request: Option<u64>, key: Option<IVec3>, failure: io:
     if request.is_none() {
         // Keep the latest background fault. Request-specific results remain
         // lossless and are bounded by the outstanding command budget.
-        state.notices.retain(|notice| {
-            !matches!(notice, Notice::Error(error) if error.request.is_none())
-        });
+        state
+            .notices
+            .retain(|notice| !matches!(notice, Notice::Error(error) if error.request.is_none()));
     }
     state.notices.push_back(Notice::Error(RuntimeError {
         request,
