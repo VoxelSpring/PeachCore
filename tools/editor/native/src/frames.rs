@@ -201,7 +201,7 @@ fn high_refresh(dir: &Path) -> Result<()> {
 fn incremental(dir: &Path) -> Result<()> {
     let scene = serde_json::from_value(json!({
         "schema":"peach.scene/1","size":[64,32],"spawn":[14,2],
-        "blocks":[{"cell":[15,0,5],"block":1},{"cell":[16,0,5],"block":1},{"cell":[48,0,5],"block":1}]
+        "blocks":[{"cell":[14,0,5],"block":1},{"cell":[15,0,5],"block":1},{"cell":[16,0,5],"block":1},{"cell":[48,0,5],"block":1}]
     }))?;
     let mut game = crate::preview::Preview::new(scene, peach_save::SaveStore::new(dir))?;
     let mut rec = Recorder::new(dir, &game, 1280)?;

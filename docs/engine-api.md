@@ -26,6 +26,7 @@
 | pack list / check / export | 查询、校验和导出材质包 |
 | save verify / export | 检查预览存档、导出已保存场景 |
 | capture directory | 生成编辑器预览与引擎画面回归数据 |
+| benchmark scene.json [frames] | 1280×720 离屏基准，16 至 600 帧，默认 120 帧；含同步回读成本 |
 
 命令输出 JSON，失败时退出码为 2。peach.exe 保留原文件名便于使用，旧版 play 命令统一改为 preview。独立游戏、联机、脚本批次、回放样例和项目模板入口已移除。
 
@@ -34,6 +35,10 @@
 核心生命周期在 [Game](../crates/peach-client/src/lib.rs)。实现 scenery、tick、camera 和 reset_view 后调用 peach_client::run，宿主负责窗口、输入、60 Hz 调度和渲染。models、dynamic、lights、widgets、material_pack、sounds 等方法按需提供。geometry_revision 用于几何拓扑更新，材质包和动态变换有独立更新路径。
 
 渲染默认以 `FrameRate::Fps120` 调度，设置菜单可切换 `Fps60`，选择保存在设备设置中。宿主使用独立的渲染截止时间，相机与着色器时间在两次 tick 之间插值；移动、碰撞和声音仍由 60 Hz 的 tick 推进。暂停、失焦和最小化时停止连续重绘。显示器同步与 GPU 性能可能限制实际帧率。`Offscreen::frame_at` 可指定插值后的着色器时间做画面检查，原 `frame` 接口继续使用 `Game::time()`。
+
+`MeshPart::new(String, Mesh)` 创建有稳定键的独立网格片段，通过 `Game::mesh_parts()` 提供给渲染器。同键新片段只替换自身的顶点和索引缓冲，列表移除会释放对应缓冲，平移或显隐只更新实例数据。片段内容通过只读接口访问，克隆共享网格数据；此路径不需要递增 `geometry_revision`。旧 `Model` 接口及其拓扑更新规则继续保留。`RenderStats` 增加 `part_uploads`、`part_bytes`、`part_count`。
+
+预览按 F8 在窗口标题中显示每秒统计的呈现调用帧率、p95 帧间隔、驻留片段数和累计上传量。该统计包含窗口调度和同步等待，不代表显示器扫描输出或独立 GPU 耗时。`benchmark` 输出适配器名称、墙钟 p50/p95、可用时的 GPU 时间、实际拆建次数、区块重建耗时和上传量；它使用离屏同步回读，不能直接当作窗口帧率。
 
 | 模块 | 接口入口 | 说明 |
 | --- | --- | --- |

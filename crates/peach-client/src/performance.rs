@@ -13,9 +13,7 @@ impl Performance {
         *self = Self::default();
     }
     pub fn presented(&mut self, now: Duration) -> Option<(f64, f64)> {
-        let Some(last) = self.last.replace(now) else {
-            return None;
-        };
+        let last = self.last.replace(now)?;
         let ms = now.saturating_sub(last).as_secs_f64() * 1000.;
         self.samples.push(ms);
         self.elapsed += ms;

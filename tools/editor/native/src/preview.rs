@@ -449,6 +449,27 @@ impl Game for Preview {
 mod tests {
     use super::*;
     #[test]
+    fn saves_and_exports_keep_model_geometry_and_point_lights() {
+        let root =
+            std::env::temp_dir().join(format!("peach-preview-objects-{}", std::process::id()));
+        let path = root.join("scene.json");
+        let scene: Scene = serde_json::from_str(include_str!("../../objects-demo.json")).unwrap();
+        let expected = serde_json::to_value(&scene).unwrap();
+        let game = Preview::new(scene, store(&path)).unwrap();
+        game.persist().unwrap();
+        let (loaded, report) = saved(&path).unwrap();
+        assert_eq!(report["models"], 1);
+        assert_eq!(report["lights"], 1);
+        assert_eq!(serde_json::to_value(loaded).unwrap(), expected);
+        let dest = root.join("export.json");
+        export(&path, &dest).unwrap();
+        assert_eq!(
+            serde_json::to_value(Scene::read(&dest).unwrap()).unwrap(),
+            expected
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn edits_rebuild_only_the_chunk_and_occupied_boundary_neighbors() {
         let scene = serde_json::from_value(json!({
             "schema":"peach.scene/1","size":[64,32],"spawn":[1,1],

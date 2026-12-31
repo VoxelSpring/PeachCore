@@ -47,9 +47,8 @@ impl VoxelWorld {
                     .blocks
                     .iter()
                     .enumerate()
-                    .filter_map(move |(i, &block)| {
-                        (block != 0).then(|| (key * CHUNK_SIZE + local(i), block))
-                    })
+                    .filter(|(_, block)| **block != 0)
+                    .map(move |(i, &block)| (key * CHUNK_SIZE + local(i), block))
             })
     }
     pub fn chunk_keys(&self) -> impl Iterator<Item = IVec3> + '_ {

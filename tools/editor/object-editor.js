@@ -78,7 +78,10 @@ function modelTriangles(s) {
 }
 function drawModel(triangle,s) {
   const points=triangle.points.map(([x,y,z])=>at(x,iso?y:0,z,s));
-  const [r,g,b]=triangle.model.color;
+  const [a,b0,c]=triangle.points, u=b0.map((v,i)=>v-a[i]),v=c.map((n,i)=>n-a[i]);
+  const normal=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],length=Math.hypot(...normal);
+  const shade=.65+.35*Math.max(0,(-normal[0]*.4+normal[1]*.8+normal[2]*.3)/length);
+  const [r,g,b]=triangle.model.color.map(n=>Math.round(n*shade));
   poly(points,`rgb(${r},${g},${b})`,chosenObject==='model/'+triangle.model.id?'#ffad85':'#10292b66',.7);
 }
 function drawLights(s) {
