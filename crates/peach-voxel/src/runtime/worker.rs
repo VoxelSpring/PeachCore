@@ -1,5 +1,5 @@
 use super::{Command, Interest, Notice, RuntimeCompletion, RuntimeError, Shared, Update};
-use crate::{VoxelStream, mesh::NEIGHBORS};
+use crate::{VoxelStream, mesh::{NEIGHBORS, affected_chunks}};
 use glam::IVec3;
 use std::{collections::BTreeSet, io, path::PathBuf, sync::Arc};
 
@@ -67,11 +67,7 @@ pub(super) fn run(root: PathBuf, mut generate: impl FnMut(IVec3) -> u16, shared:
                     block,
                 } => match stream.set(cell, block) {
                     Ok(()) => {
-                        invalidate(
-                            &mut dirty,
-                            &resident,
-                            IVec3::from_array(crate::address(cell).0),
-                        );
+                        dirty.extend(affected_chunks(cell).map(|key| key.to_array()).filter(|key| resident.contains(key)));
                         shared
                             .state
                             .lock()
@@ -211,7 +207,9 @@ pub(super) fn run(root: PathBuf, mut generate: impl FnMut(IVec3) -> u16, shared:
                     state.stats.discarded_meshes += 1;
                     // A newer interest set may still need this cancelled
                     // in-flight result, even when its old snapshot was visible.
-                    if state.interest.keys.contains(&key) { dirty.insert(key); }
+                    if state.interest.keys.contains(&key) {
+                        dirty.insert(key);
+                    }
                 }
             }
             continue;

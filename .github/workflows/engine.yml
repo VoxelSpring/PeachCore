@@ -94,6 +94,14 @@ jobs:
           foreach ($pack in 'classic', 'ink', 'candy') {
             ./target/debug/peach.exe pack check "assets/material-packs/$pack.json" > "artifacts/pack-$pack-check.json"
           }
+      - name: Compare optimized and reference voxel meshing in release mode
+        if: matrix.task == 'windows-tests'
+        env:
+          PEACH_PERFORMANCE_DIR: ${{ github.workspace }}/artifacts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Move-Item -LiteralPath artifacts/voxel-meshing.json -Destination artifacts/voxel-meshing-debug.json
+          cargo test --locked --release -p peach-voxel --lib cached_neighbors_match_reference_faces_and_record_paired_cpu_samples
       - name: Render the editor preview and verify state, layout and pixels
         id: frames
         if: matrix.task == 'windows-tests'

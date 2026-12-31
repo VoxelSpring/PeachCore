@@ -1,6 +1,6 @@
 use super::{
     CHUNK_SIZE, CHUNK_VOLUME, Chunk, ChunkMesh, VoxelWorld, address,
-    mesh::{NEIGHBORS, local},
+    mesh::{NEIGHBORS, affected_chunks, local},
     storage::{PAGE_SIZE, decode_page, encode_page, invalid, validate_key},
 };
 use glam::IVec3;
@@ -122,7 +122,10 @@ impl VoxelStream {
                     *block = generate(key * CHUNK_SIZE + local(i));
                     occupied += usize::from(*block != 0);
                 }
-                Chunk { blocks: blocks.into(), occupied }
+                Chunk {
+                    blocks: blocks.into(),
+                    occupied,
+                }
             }
             Err(e) => return Err(e),
         };
@@ -150,7 +153,11 @@ impl VoxelStream {
         if self.world.apply(cell, block) {
             page.dirty = true;
             page.stamp = Arc::new(());
-            self.invalidate_neighbors(IVec3::from_array(key));
+            for neighbor in affected_chunks(cell).skip(1) {
+                if let Some(page) = self.resident.get_mut(&neighbor.to_array()) {
+                    page.stamp = Arc::new(());
+                }
+            }
         }
         Ok(())
     }

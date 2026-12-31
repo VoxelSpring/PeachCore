@@ -69,7 +69,13 @@ fn decode(record: &[u8]) -> io::Result<([i32; 3], Chunk)> {
         *block = u16::from_le_bytes(bytes);
         occupied += usize::from(*block != 0);
     }
-    Ok((key, Chunk { blocks: blocks.into(), occupied }))
+    Ok((
+        key,
+        Chunk {
+            blocks: blocks.into(),
+            occupied,
+        },
+    ))
 }
 
 pub(super) fn encode_page(key: IVec3, chunk: Option<&Chunk>) -> Vec<u8> {

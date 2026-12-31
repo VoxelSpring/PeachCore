@@ -29,11 +29,17 @@ pub(super) const NEIGHBORS: [IVec3; 6] = [
 
 pub(super) fn local(index: usize) -> IVec3 {
     let i = index as i32;
-    IVec3::new(
-        i & 15,
-        (i >> 4) & 15,
-        i >> 8,
-    )
+    IVec3::new(i & 15, (i >> 4) & 15, i >> 8)
+}
+
+/// Only face neighbors touched by this cell can change their visible surface.
+pub(super) fn affected_chunks(cell: IVec3) -> impl Iterator<Item = IVec3> {
+    let key = cell.div_euclid(IVec3::splat(CHUNK_SIZE));
+    let local = cell.rem_euclid(IVec3::splat(CHUNK_SIZE));
+    std::iter::once(key).chain(NEIGHBORS.into_iter().filter_map(move |normal| {
+        let adjacent = local + normal;
+        (adjacent.min_element() < 0 || adjacent.max_element() >= CHUNK_SIZE).then_some(key + normal)
+    }))
 }
 
 impl VoxelWorld {
@@ -77,12 +83,36 @@ impl VoxelWorld {
             let y = (i >> 4) & 15;
             let z = i >> 8;
             let adjacent = [
-                if x < 15 { chunk.blocks[i + 1] } else { neighbors[0].map_or(0, |n| n.blocks[i - 15]) },
-                if x > 0 { chunk.blocks[i - 1] } else { neighbors[1].map_or(0, |n| n.blocks[i + 15]) },
-                if y < 15 { chunk.blocks[i + 16] } else { neighbors[2].map_or(0, |n| n.blocks[i - 240]) },
-                if y > 0 { chunk.blocks[i - 16] } else { neighbors[3].map_or(0, |n| n.blocks[i + 240]) },
-                if z < 15 { chunk.blocks[i + 256] } else { neighbors[4].map_or(0, |n| n.blocks[i - 3840]) },
-                if z > 0 { chunk.blocks[i - 256] } else { neighbors[5].map_or(0, |n| n.blocks[i + 3840]) },
+                if x < 15 {
+                    chunk.blocks[i + 1]
+                } else {
+                    neighbors[0].map_or(0, |n| n.blocks[i - 15])
+                },
+                if x > 0 {
+                    chunk.blocks[i - 1]
+                } else {
+                    neighbors[1].map_or(0, |n| n.blocks[i + 15])
+                },
+                if y < 15 {
+                    chunk.blocks[i + 16]
+                } else {
+                    neighbors[2].map_or(0, |n| n.blocks[i - 240])
+                },
+                if y > 0 {
+                    chunk.blocks[i - 16]
+                } else {
+                    neighbors[3].map_or(0, |n| n.blocks[i + 240])
+                },
+                if z < 15 {
+                    chunk.blocks[i + 256]
+                } else {
+                    neighbors[4].map_or(0, |n| n.blocks[i - 3840])
+                },
+                if z > 0 {
+                    chunk.blocks[i - 256]
+                } else {
+                    neighbors[5].map_or(0, |n| n.blocks[i + 3840])
+                },
             ];
             let cell = IVec3::new(x as i32, y as i32, z as i32);
             for (normal, neighbor) in NEIGHBORS.into_iter().zip(adjacent) {

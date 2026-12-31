@@ -1,6 +1,6 @@
 //! Bounded, nonblocking front end to a single disk and meshing worker.
 use crate::{
-    Chunk, ChunkMesh, VoxelHit, VoxelWorld, address, mesh::NEIGHBORS, storage::validate_key,
+    Chunk, ChunkMesh, VoxelHit, VoxelWorld, address, mesh::affected_chunks, storage::validate_key,
 };
 use glam::IVec3;
 use peach_core::Ray;
@@ -245,9 +245,20 @@ impl VoxelRuntime {
             .epoch
             .checked_add(1)
             .ok_or_else(|| io::Error::other("interest epoch exhausted"))?;
-        let required = desired.iter().map(|&key| {
-            (key, state.interest.required.get(&key).copied().unwrap_or(state.sequence))
-        }).collect();
+        let required = desired
+            .iter()
+            .map(|&key| {
+                (
+                    key,
+                    state
+                        .interest
+                        .required
+                        .get(&key)
+                        .copied()
+                        .unwrap_or(state.sequence),
+                )
+            })
+            .collect();
         // Preserve work whose publication is cancelled by this replacement,
         // including replacements the worker has not observed yet. Published
         // overlapping chunks otherwise remain valid until a neighbor changes.
@@ -362,9 +373,8 @@ impl VoxelRuntime {
             .ok_or_else(|| io::Error::other("request sequence exhausted"))?;
         let command = make(request);
         if let Command::Edit { cell, .. } = command {
-            let key = IVec3::from_array(address(cell).0);
-            for offset in std::iter::once(IVec3::ZERO).chain(NEIGHBORS) {
-                let key = (key + offset).to_array();
+            for key in affected_chunks(cell) {
+                let key = key.to_array();
                 if let Some(required) = state.interest.required.get_mut(&key) {
                     *required = request;
                 }

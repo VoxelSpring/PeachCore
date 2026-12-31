@@ -37,6 +37,7 @@ def main():
         assert meshing['schema'] == 'peach.voxel-meshing/1' and meshing['commit'] == revision
         assert meshing['faces_identical'] and len(meshing['cases']) == 4
         assert meshing['mode'] == 'paired-cpu-reference'
+        assert meshing['profile'] == 'release'
         for case in meshing['cases']:
             assert case['reference_ms'] > 0 and case['optimized_ms'] > 0
             print(f"Meshing {case['name']}: {case['reference_ms']:.3f} -> "
@@ -45,6 +46,7 @@ def main():
         assert streaming['schema'] == 'peach.voxel-streaming/1' and streaming['commit'] == revision
         assert streaming['window_chunks'] == 25 and streaming['rebuilt_chunks'] == 15
         assert streaming['reused_chunks'] == 10 and streaming['churn_edits_verified'] == 32
+        assert streaming['interior_edit_rebuilds'] == 1 and streaming['boundary_edit_rebuilds'] == 2
         (artifacts / 'world-verification.json').write_text(
             json.dumps(report, indent=2) + '\n', encoding='utf-8',
         )

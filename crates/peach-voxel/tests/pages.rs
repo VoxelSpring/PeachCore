@@ -83,6 +83,11 @@ fn stream_preserves_excavation_and_rejects_stale_jobs() -> io::Result<()> {
     assert_eq!(current.faces.len(), 5);
     assert!(stream.mesh_is_current(&current));
     assert!(!stream.mesh_is_current(&old.build()));
+    // An interior edit cannot change a different chunks border faces.
+    stream.set(IVec3::ONE, 4)?;
+    assert!(stream.mesh_is_current(&current));
+    stream.set(IVec3::ONE, 0)?;
+    assert!(stream.mesh_is_current(&current));
     stream.unload(right)?;
     assert_eq!(stream.mesh_job(left).unwrap().build().faces.len(), 6);
     stream.load(right)?;

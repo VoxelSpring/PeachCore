@@ -38,13 +38,22 @@ fn config() -> RuntimeConfig {
 }
 
 fn window(left: i32) -> Vec<IVec3> {
-    (0..5).flat_map(|z| (left..left+5).map(move |x| IVec3::new(x, 0, z))).collect()
+    (0..5)
+        .flat_map(|z| (left..left + 5).map(move |x| IVec3::new(x, 0, z)))
+        .collect()
 }
 
 #[test]
 fn sliding_interest_reuses_interior_meshes_and_preserves_edits_during_churn() -> io::Result<()> {
     let root = Scratch::new();
-    let mut runtime = VoxelRuntime::open(&root.0, RuntimeConfig { max_resident: 25, ..config() }, |_| 1)?;
+    let mut runtime = VoxelRuntime::open(
+        &root.0,
+        RuntimeConfig {
+            max_resident: 25,
+            ..config()
+        },
+        |_| 1,
+    )?;
     runtime.set_interest(window(0))?;
     settle(&mut runtime, &[]);
     let before = runtime.stats().built_meshes;
@@ -56,9 +65,19 @@ fn sliding_interest_reuses_interior_meshes_and_preserves_edits_during_churn() ->
     assert!(!meshes.iter().any(|mesh| mesh.key == IVec3::new(2, 0, 2)));
     assert_eq!(runtime.get(IVec3::ZERO), None);
     let cell = IVec3::new(33, 1, 33);
+    let before = runtime.stats().built_meshes;
+    let edit = runtime.try_edit(cell, 5)?;
+    settle(&mut runtime, &[edit]);
+    assert_eq!(runtime.stats().built_meshes - before, 1);
+    let before = runtime.stats().built_meshes;
+    let boundary = runtime.try_edit(IVec3::new(32, 1, 33), 6)?;
+    settle(&mut runtime, &[boundary]);
+    assert_eq!(runtime.stats().built_meshes - before, 2);
     for value in 2..34 {
         let edit = runtime.try_edit(cell, value)?;
-        for left in [0, 1, 0, 1] { runtime.set_interest(window(left))?; }
+        for left in [0, 1, 0, 1] {
+            runtime.set_interest(window(left))?;
+        }
         settle(&mut runtime, &[edit]);
         assert_eq!(runtime.get(cell), Some(value));
     }
@@ -67,9 +86,12 @@ fn sliding_interest_reuses_interior_meshes_and_preserves_edits_during_churn() ->
         let directory = PathBuf::from(directory);
         fs::create_dir_all(&directory)?;
         let commit = std::env::var("GITHUB_SHA").unwrap_or_else(|_| "unversioned".into());
-        fs::write(directory.join("voxel-streaming.json"), format!(
-            "{{\"schema\":\"peach.voxel-streaming/1\",\"commit\":\"{commit}\",\"window_chunks\":25,\"rebuilt_chunks\":{rebuilt},\"reused_chunks\":10,\"churn_edits_verified\":32}}\n"
-        ))?;
+        fs::write(
+            directory.join("voxel-streaming.json"),
+            format!(
+            "{{\"schema\":\"peach.voxel-streaming/1\",\"commit\":\"{commit}\",\"window_chunks\":25,\"rebuilt_chunks\":{rebuilt},\"reused_chunks\":10,\"interior_edit_rebuilds\":1,\"boundary_edit_rebuilds\":2,\"churn_edits_verified\":32}}\n"
+            ),
+        )?;
     }
     Ok(())
 }
