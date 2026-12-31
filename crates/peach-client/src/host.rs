@@ -1,5 +1,6 @@
 use crate::{
     Game, Hud, Result,
+    frame::FramePacer,
     gpu::{Gpu, adapter},
     hud::Control,
 };
@@ -15,7 +16,7 @@ use winit::{
     application::ApplicationHandler,
     dpi::{PhysicalPosition, PhysicalSize},
     event::{DeviceEvent, DeviceId, ElementState, MouseButton, TouchPhase, WindowEvent},
-    event_loop::{ActiveEventLoop, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{KeyCode, PhysicalKey},
     window::{CursorGrabMode, Window, WindowId},
 };
@@ -46,14 +47,24 @@ impl Display {
         let mut config = surface
             .get_default_config(&adapter, width.max(1), height.max(1))
             .ok_or("no compatible surface")?;
-        if let Some(srgb) = surface
-            .get_capabilities(&adapter)
+        let capabilities = surface.get_capabilities(&adapter);
+        if let Some(srgb) = capabilities
             .formats
             .into_iter()
             .find(|format| format.has_srgb_suffix())
         {
             config.format = srgb;
         }
+        // Mailbox presents the latest completed frame without tearing. Platforms
+        // without it keep FIFO synchronization with the display refresh rate.
+        config.present_mode = if capabilities
+            .present_modes
+            .contains(&wgpu::PresentMode::Mailbox)
+        {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::Fifo
+        };
         let gpu = Gpu::new(&adapter, config.format, config.width, config.height, game)?;
         if width > 0 && height > 0 {
             surface.configure(&gpu.device, &config);
@@ -74,7 +85,7 @@ impl Display {
             self.gpu.resize(size.width, size.height);
         }
     }
-    fn draw(&mut self, camera: Camera, hud: &Hud, game: &impl Game) -> Result<bool> {
+    fn draw(&mut self, camera: Camera, hud: &Hud, game: &impl Game, time: f32) -> Result<bool> {
         let (frame, resize) = match self.surface.get_current_texture() {
             Frame::Success(frame) => (frame, false),
             Frame::Suboptimal(frame) => (frame, true),
@@ -92,6 +103,7 @@ impl Display {
             camera,
             hud,
             game,
+            time,
         );
         self.window.pre_present_notify();
         self.gpu.queue.present(frame);
@@ -112,6 +124,8 @@ impl Display {
 struct Host<G> {
     game: G,
     previous: Camera,
+    previous_time: f32,
+    pacer: FramePacer,
     display: Option<Display>,
     window: Option<Arc<Window>>,
     error: Option<Box<dyn std::error::Error>>,
@@ -140,6 +154,8 @@ impl<G: Game> Host<G> {
     fn new(game: G) -> Self {
         Self {
             previous: game.camera(),
+            previous_time: game.time(),
+            pacer: FramePacer::default(),
             hud: Hud {
                 touch: cfg!(target_os = "android"),
                 first_person: game.first_person(),
@@ -210,13 +226,11 @@ impl<G: Game> Host<G> {
             && self.hud.overlay.results.is_none();
     }
 
-    fn frame(&mut self) -> Result<()> {
-        if self.display.is_none() || self.occluded || self.minimized {
-            return Ok(());
-        }
+    fn sample(&mut self, now: Duration) -> (Camera, f32) {
         let alpha = if self.active() && !self.hud.paused {
-            let frame = self.clock.advance(self.origin.elapsed(), |step| {
+            let frame = self.clock.advance(now, |step| {
                 self.previous = self.game.camera();
+                self.previous_time = self.game.time();
                 self.game.tick(step);
                 crate::audio::play(self.game.sounds());
             });
@@ -226,8 +240,17 @@ impl<G: Game> Host<G> {
         };
         self.sync_overlay();
         let camera = self.previous.interpolate(self.game.camera(), alpha);
+        let time = self.previous_time + (self.game.time() - self.previous_time) * alpha;
+        (camera, time)
+    }
+
+    fn frame(&mut self) -> Result<()> {
+        if self.display.is_none() || self.occluded || self.minimized {
+            return Ok(());
+        }
+        let (camera, time) = self.sample(self.origin.elapsed());
         if let Some(display) = self.display.as_mut()
-            && !display.draw(camera, &self.hud, &self.game)?
+            && !display.draw(camera, &self.hud, &self.game, time)?
         {
             let win = display.window.clone();
             self.display = None;
@@ -243,6 +266,23 @@ impl<G: Game> Host<G> {
 }
 
 impl<G: Game> ApplicationHandler for Host<G> {
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.active()
+            && !self.hud.paused
+            && let Some(display) = &self.display
+        {
+            if self.pacer.ready(self.origin.elapsed()) {
+                display.window.request_redraw();
+            }
+            event_loop.set_control_flow(ControlFlow::WaitUntil(
+                self.origin + self.pacer.deadline(),
+            ));
+            return;
+        }
+        // Menus and unfocused windows redraw only in response to an event.
+        event_loop.set_control_flow(ControlFlow::Wait);
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.display.is_some() {
             return;
@@ -321,6 +361,13 @@ impl<G: Game> ApplicationHandler for Host<G> {
                 }
             }
             WindowEvent::RedrawRequested => {
+                let now = self.origin.elapsed();
+                if self.active() && !self.hud.paused {
+                    if !self.pacer.ready(now) {
+                        return;
+                    }
+                    self.pacer.start(now, self.hud.frame_rate);
+                }
                 if let Err(e) = self.frame() {
                     self.error = Some(e);
                     event_loop.exit();
@@ -365,7 +412,9 @@ impl<G: Game> ApplicationHandler for Host<G> {
         if self.closing {
             self.clear_input();
             event_loop.exit();
-        } else if let Some(d) = &self.display {
+        } else if let Some(d) = &self.display
+            && (!self.active() || self.hud.paused)
+        {
             d.window.request_redraw();
         }
     }

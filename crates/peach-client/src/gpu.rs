@@ -157,7 +157,14 @@ impl Gpu {
         }
     }
 
-    pub fn draw(&mut self, target: &TextureView, camera: Camera, hud: &Hud, game: &impl Game) {
+    pub fn draw(
+        &mut self,
+        target: &TextureView,
+        camera: Camera,
+        hud: &Hud,
+        game: &impl Game,
+        time: f32,
+    ) {
         let start = Instant::now();
         let aspect = self.size.width as f32 / self.size.height as f32;
         let vp = camera.view_projection(aspect);
@@ -169,7 +176,7 @@ impl Gpu {
             vp: vp.to_cols_array(),
             inverse_vp: vp.inverse().to_cols_array(),
             shadows: [16., 64.].map(|span| light_matrix(camera.eye, span)),
-            eye: camera.eye.extend(game.time()).to_array(),
+            eye: camera.eye.extend(time).to_array(),
             viewport: [
                 logical.x,
                 logical.y,

@@ -61,7 +61,9 @@ impl<G: Game> Host<G> {
         self.retry_owner = None;
         self.shift = false;
         self.previous = self.game.camera();
+        self.previous_time = self.game.time();
         self.clock.reset(self.origin.elapsed());
+        self.pacer.reset(self.origin.elapsed(), self.hud.frame_rate);
     }
 
     pub(super) fn toggle_menu(&mut self) {
@@ -114,7 +116,7 @@ impl<G: Game> Host<G> {
                 self.sync_overlay();
             }
             Control::Exit => self.closing = true,
-            Control::Quality | Control::Motion | Control::Scale => {
+            Control::Quality | Control::Motion | Control::Scale | Control::FrameRate => {
                 self.hud.activate(control);
                 self.settings.save(&self.hud);
             }

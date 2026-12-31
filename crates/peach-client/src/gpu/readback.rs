@@ -125,12 +125,27 @@ impl Offscreen {
 
     /// Render the regular game pass to unpadded RGBA8 sRGB pixels.
     pub fn frame(&mut self, game: &impl Game, camera: Camera, hud: &Hud) -> Result<Vec<u8>> {
+        self.frame_at(game, camera, hud, game.time())
+    }
+
+    /// Render with an interpolated shader time, without advancing simulation or audio.
+    pub fn frame_at(
+        &mut self,
+        game: &impl Game,
+        camera: Camera,
+        hud: &Hud,
+        time: f32,
+    ) -> Result<Vec<u8>> {
+        if !time.is_finite() {
+            return Err("render time must be finite".into());
+        }
         let start = Instant::now();
         self.gpu.draw(
             &self.output.create_view(&Default::default()),
             camera,
             hud,
             game,
+            time,
         );
         let pixels = self.read(&self.output, TextureAspect::All)?;
         if let Some(timer) = &self.gpu.timer {

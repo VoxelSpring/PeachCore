@@ -363,15 +363,20 @@ impl Hud {
                 Control::Scale,
                 Cow::Owned(format!("字号\n{:.0}%", self.ui_scale * 100.)),
             ),
+            (
+                "frame-rate",
+                Control::FrameRate,
+                Cow::Owned(format!("帧率\n{}", self.frame_rate.fps())),
+            ),
         ]
         .into_iter()
         .enumerate()
         {
-            let offset = i as f32 - 1.;
+            let offset = i as f32 - 1.5;
             let (pos, width) = if area.wide() {
-                (Vec2::new(-130., 2. + offset * 60.), 210.)
+                (Vec2::new(-130., 2. + offset * 56.), 210.)
             } else {
-                (Vec2::new(offset * 92., -75.), 84.)
+                (Vec2::new(offset * 70., -75.), 62.)
             };
             nodes.push(Node::new(id, c + pos, [width, 48.], Kind::Button, label).with(action));
         }

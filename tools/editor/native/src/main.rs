@@ -51,7 +51,8 @@ fn run(args: &[String]) -> Result<Value> {
     match args.first().map(String::as_str) {
         None | Some("describe" | "--help" | "-h") if args.len() <= 1 => Ok(json!({
             "schema":"peach.editor/1","commit":source(),"hz":peach_core::HZ,
-            "commands":COMMANDS,"scene_schema":"peach.scene/1","editor":"index.html"
+            "commands":COMMANDS,"scene_schema":"peach.scene/1","editor":"index.html",
+            "default_render_fps":peach_client::FrameRate::default().fps(),"render_fps":[60,120]
         })),
         Some("check") if args.len() == 2 => check(Path::new(&args[1])),
         Some("preview") if args.len() >= 2 => packs::preview(&args[1..]),

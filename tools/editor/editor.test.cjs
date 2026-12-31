@@ -157,6 +157,8 @@ test('native engine accepts editor exports and rejects invalid documents', {skip
     const info = run(['describe']);
     assert.equal(info.status,0,info.stderr);
     assert.equal(JSON.parse(info.stdout).schema,'peach.editor/1');
+    assert.equal(JSON.parse(info.stdout).default_render_fps,120);
+    assert.deepEqual(JSON.parse(info.stdout).render_fps,[60,120]);
     for (const old of ['join','new','bridge','inspect','replay','play']) assert.equal(run([old]).status,2);
     const scene = new Level(fixture);
     const file = path.join(dir,'scene.json');

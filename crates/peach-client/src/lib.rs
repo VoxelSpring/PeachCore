@@ -6,6 +6,7 @@ use peach_core::{Camera, Tick};
 
 pub mod animation;
 pub mod assets;
+mod frame;
 mod gpu;
 mod host;
 mod hud;
@@ -13,6 +14,7 @@ pub mod material_pack;
 mod mesh;
 pub mod ui;
 
+pub use frame::FrameRate;
 pub use gpu::{Offscreen, RenderStats, capture};
 pub use host::run;
 pub use hud::Hud;

@@ -6,7 +6,7 @@ mod report;
 #[cfg(test)]
 mod tests;
 
-use crate::Overlay;
+use crate::{FrameRate, Overlay};
 use glam::Vec2;
 use peach_core::Button;
 
@@ -25,6 +25,7 @@ pub struct Hud {
     pub overlay: Overlay,
     pub low_quality: bool,
     pub reduced_motion: bool,
+    pub frame_rate: FrameRate,
     pub ui_scale: f32,
     /// Left, top, right and bottom display cutouts in logical units.
     pub safe_insets: [f32; 4],
@@ -45,6 +46,7 @@ impl Default for Hud {
             overlay: Overlay::default(),
             low_quality: false,
             reduced_motion: false,
+            frame_rate: FrameRate::default(),
             ui_scale: 1.,
             safe_insets: [0.; 4],
             color_chart: false,
@@ -63,6 +65,7 @@ pub(crate) enum Control {
     Quality,
     Motion,
     Scale,
+    FrameRate,
     Exit,
     Action(Button),
     Click(&'static str),
@@ -80,7 +83,7 @@ impl Hud {
     fn focus_order(&self) -> &'static [Control] {
         use Control::*;
         if self.paused {
-            &[Slider, Quality, Motion, Scale, Reset, Menu, Exit]
+            &[Slider, Quality, Motion, Scale, FrameRate, Reset, Menu, Exit]
         } else if self.overlay.results.is_some() {
             &[Action(Button::Retry), Exit]
         } else {
@@ -127,6 +130,13 @@ impl Hud {
             }
             Control::Quality => self.low_quality = !increase,
             Control::Motion => self.reduced_motion = !increase,
+            Control::FrameRate => {
+                self.frame_rate = if increase {
+                    FrameRate::Fps120
+                } else {
+                    FrameRate::Fps60
+                };
+            }
             Control::Scale => {
                 let at = self.scale_index();
                 let next = if increase {
@@ -152,6 +162,12 @@ impl Hud {
         match control {
             Control::Quality => self.low_quality = !self.low_quality,
             Control::Motion => self.reduced_motion = !self.reduced_motion,
+            Control::FrameRate => {
+                self.frame_rate = match self.frame_rate {
+                    FrameRate::Fps60 => FrameRate::Fps120,
+                    FrameRate::Fps120 => FrameRate::Fps60,
+                };
+            }
             Control::Scale => self.ui_scale = SCALES[(self.scale_index() + 1) % SCALES.len()],
             _ => {}
         }
@@ -160,15 +176,20 @@ impl Hud {
     /// Only device preferences belong here, never an interaction or a game state.
     pub(crate) fn encode_settings(&self) -> String {
         format!(
-            "peach.settings/1 {} {} {} {}\n",
-            self.sensitivity, self.low_quality, self.reduced_motion, self.ui_scale
+            "peach.settings/2 {} {} {} {} {}\n",
+            self.sensitivity,
+            self.low_quality,
+            self.reduced_motion,
+            self.ui_scale,
+            self.frame_rate.fps()
         )
     }
 
     /// Validate the complete record before applying any field.
     pub(crate) fn apply_settings(&mut self, text: &str) -> bool {
         let mut fields = text.split_ascii_whitespace();
-        let (Some("peach.settings/1"), Some(s), Some(q), Some(m), Some(scale), None) = (
+        let (Some(schema), Some(s), Some(q), Some(m), Some(scale), fps, None) = (
+            fields.next(),
             fields.next(),
             fields.next(),
             fields.next(),
@@ -177,6 +198,11 @@ impl Hud {
             fields.next(),
         ) else {
             return false;
+        };
+        let frame_rate = match (schema, fps) {
+            ("peach.settings/1", None) | ("peach.settings/2", Some("120")) => FrameRate::Fps120,
+            ("peach.settings/2", Some("60")) => FrameRate::Fps60,
+            _ => return false,
         };
         let (Ok(s), Ok(q), Ok(m), Ok(scale)) = (
             s.parse::<f32>(),
@@ -193,6 +219,7 @@ impl Hud {
         self.low_quality = q;
         self.reduced_motion = m;
         self.ui_scale = scale;
+        self.frame_rate = frame_rate;
         true
     }
 }

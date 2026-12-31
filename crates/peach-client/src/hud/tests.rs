@@ -155,7 +155,12 @@ fn keyboard_settings_round_trip_and_reject_damaged_records_atomically() {
     };
     assert_eq!(ui.focused(), Control::Slider);
     ui.adjust(true);
-    for action in [Control::Quality, Control::Motion, Control::Scale] {
+    for action in [
+        Control::Quality,
+        Control::Motion,
+        Control::Scale,
+        Control::FrameRate,
+    ] {
         ui.navigate(false);
         assert_eq!(ui.focused(), action);
         ui.activate(action);
@@ -171,6 +176,7 @@ fn keyboard_settings_round_trip_and_reject_damaged_records_atomically() {
     assert_eq!(record, restored.encode_settings());
     assert!(restored.low_quality && restored.reduced_motion);
     assert!(restored.ui_scale > 1. && restored.sensitivity > 1.);
+    assert_eq!(restored.frame_rate, FrameRate::Fps60);
     assert!(!restored.paused);
     for broken in [
         "",
@@ -178,10 +184,21 @@ fn keyboard_settings_round_trip_and_reject_damaged_records_atomically() {
         "peach.settings/1 1 false false 0",
         "peach.settings/2 1 false false 1",
         "peach.settings/1 1 false false 1 extra",
+        "peach.settings/2 1 false false 1 90",
+        "peach.settings/2 1 false false 1 120 extra",
     ] {
         assert!(!restored.apply_settings(broken));
         assert_eq!(record, restored.encode_settings());
     }
+    assert!(restored.apply_settings("peach.settings/1 1.25 true false 1.125"));
+    assert_eq!(restored.frame_rate, FrameRate::Fps120);
+    assert_eq!(restored.sensitivity, 1.25);
+    restored.paused = true;
+    restored.select(Control::FrameRate);
+    restored.adjust(false);
+    assert_eq!(restored.frame_rate, FrameRate::Fps60);
+    restored.adjust(true);
+    assert_eq!(restored.frame_rate, FrameRate::Fps120);
 }
 
 #[test]

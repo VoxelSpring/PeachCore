@@ -70,11 +70,13 @@ mod tests {
         hud.sensitivity = 1.25;
         settings.save(&hud);
         hud.low_quality = true;
+        hud.frame_rate = crate::FrameRate::Fps60;
         settings.save(&hud);
         let mut reopened = Hud::default();
         Settings::load(Some(dir.clone()), &mut reopened);
         assert!(reopened.low_quality);
         assert_eq!(reopened.sensitivity, 1.25);
+        assert_eq!(reopened.frame_rate, crate::FrameRate::Fps60);
         assert!(!reopened.paused);
         fs::remove_file(settings.path.unwrap()).unwrap();
         fs::remove_dir(dir).unwrap();

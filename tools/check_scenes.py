@@ -52,7 +52,11 @@ def interface():
     assert close/total > .98, "world projection differs between desktop and touch"
     assert "stick" in controls("editor-touch") and "stick" not in controls("editor-desktop")
     for name in ("settings","settings-touch"):
-        assert {"quality","motion","scale","reset","resume","exit"} <= controls(name).keys()
+        assert {"quality","motion","scale","frame-rate","reset","resume","exit"} <= controls(name).keys()
+        assert controls(name)["frame-rate"]["label"] == "帧率\n120"
+        assert controls(name+"-60")["frame-rate"]["label"] == "帧率\n60"
+        assert report(name)["layout"]["frame_rate_fps"] == 120
+        assert report(name+"-60")["layout"]["frame_rate_fps"] == 60
     for name in ("preview-low-1280","preview-low-1600"):
         assert report(name)["layout"]["low_quality"]
     return {"common_crop_ratio":close/total}
@@ -109,6 +113,18 @@ def engine_updates():
     return {"static_uploads":1,"dynamic_instance_updates":1,"device_recovery":True}
 
 
+def high_refresh():
+    names = ["refresh-start", "refresh-half", "refresh-next"]
+    frames = [rgba(name) for name in names]
+    assert frames[0] != frames[1] != frames[2], "120 Hz animation repeated a 60 Hz frame"
+    assert frames[2] == rgba("refresh-held"), "paused effect time kept advancing"
+    for name in names:
+        assert report(name)["stats"]["static_uploads"] == 1
+    times = [report(name)["time_s"] for name in names]
+    assert abs(times[1] - (times[0]+times[2])/2) < .000001
+    return {"render_fps":120, "simulation_hz":60, "intermediate_effect_frame":True}
+
+
 def main():
     frames=[]
     for path in sorted(ROOT.glob("*.rgba")):
@@ -132,7 +148,7 @@ def main():
                 if control["id"]=="reticle":
                     assert abs(x+w/2-ui["logical"][0]/2)<=.5
                     assert abs(y+h/2-ui["logical"][1]/2)<=.5
-        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates)]:
+        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh)]:
             outcome[stage]=check()
         outcome.update(status="passed",commit=frames[0]["commit"])
     except Exception as error:

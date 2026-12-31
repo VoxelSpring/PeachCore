@@ -37,6 +37,7 @@ try {
     ./peach.exe pack list
     $info = ./peach.exe describe | ConvertFrom-Json
     if ($info.commit -ne $env:GITHUB_SHA -or $info.schema -ne 'peach.editor/1') { throw 'Unexpected editor build' }
+    if ($info.default_render_fps -ne 120 -or ($info.render_fps -join ',') -ne '60,120') { throw 'Missing high refresh support' }
     $executables = @(Get-ChildItem -LiteralPath . -Recurse -Filter '*.exe')
     if ($executables.Count -ne 1 -or $executables[0].Name -ne 'peach.exe') { throw 'Package contains a standalone application' }
     if (!(Test-Path -LiteralPath 'index.html') -or !(Test-Path -LiteralPath 'packs.js')) { throw 'Editor entry or pack script missing' }

@@ -33,6 +33,8 @@
 
 核心生命周期在 [Game](../crates/peach-client/src/lib.rs)。实现 scenery、tick、camera 和 reset_view 后调用 peach_client::run，宿主负责窗口、输入、60 Hz 调度和渲染。models、dynamic、lights、widgets、material_pack、sounds 等方法按需提供。geometry_revision 用于几何拓扑更新，材质包和动态变换有独立更新路径。
 
+渲染默认以 `FrameRate::Fps120` 调度，设置菜单可切换 `Fps60`，选择保存在设备设置中。宿主使用独立的渲染截止时间，相机与着色器时间在两次 tick 之间插值；移动、碰撞和声音仍由 60 Hz 的 tick 推进。暂停、失焦和最小化时停止连续重绘。显示器同步与 GPU 性能可能限制实际帧率。`Offscreen::frame_at` 可指定插值后的着色器时间做画面检查，原 `frame` 接口继续使用 `Game::time()`。
+
 | 模块 | 接口入口 | 说明 |
 | --- | --- | --- |
 | 时间、输入、空间 | [peach-core](../crates/peach-core/src/lib.rs) | Clock、Tick、Action、Input、Camera、Ray、Hit |

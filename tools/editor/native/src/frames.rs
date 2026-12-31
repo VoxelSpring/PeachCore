@@ -1,7 +1,7 @@
 //! Render the editor preview through the regular engine path.
 use crate::source;
-use peach_client::{Game, Hud, Offscreen, Result};
-use peach_core::{Action, Button, Clock};
+use peach_client::{FrameRate, Game, Hud, Offscreen, Result};
+use peach_core::{Action, Button, Camera, Clock};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 mod probe;
@@ -41,8 +41,11 @@ impl<'a> Recorder<'a> {
     }
 
     fn capture_hud(&mut self, game: &impl Game, name: &str) -> Result<()> {
-        let camera = game.camera();
-        let pixels = self.gpu.frame(game, camera, &self.hud)?;
+        self.capture_at(game, name, game.camera(), game.time())
+    }
+
+    fn capture_at(&mut self, game: &impl Game, name: &str, camera: Camera, time: f32) -> Result<()> {
+        let pixels = self.gpu.frame_at(game, camera, &self.hud, time)?;
         let stats = self.gpu.stats();
         fs::write(self.dir.join(format!("{name}.rgba")), pixels)?;
         let layout: Value = serde_json::from_str(&self.hud.layout_with_widgets_json(
@@ -58,7 +61,7 @@ impl<'a> Recorder<'a> {
                 "schema":"peach.frame/1","name":name,"commit":source(),"scene":game.title(),
                 "eye_m":camera.eye.to_array(),"yaw_rad":camera.yaw,"pitch_rad":camera.pitch,
                 "vertical_fov":camera.vertical_fov,"view_projection":camera.view_projection(aspect).to_cols_array(),
-                "time_s":game.time(),"exposure":1.,"lights":game.lights().iter().map(|l|l.key).collect::<Vec<_>>(),
+                "time_s":time,"exposure":1.,"lights":game.lights().iter().map(|l|l.key).collect::<Vec<_>>(),
                 "material_pack":game.material_pack().map(|p|json!({"id":p.id(),"mask":p.mask()})),
                 "layout":layout,"stats":{"frame":stats.frames,"frame_ms":stats.frame_ms,"gpu_ms":stats.gpu_ms,
                     "static_uploads":stats.static_uploads,"static_bytes":stats.static_bytes,
@@ -153,6 +156,9 @@ fn interface(dir: &Path) -> Result<()> {
         rec.hud.ui_scale = 1.25;
         rec.take(&game, &format!("{name}-large"))?;
         rec.hud.ui_scale = 1.;
+        rec.hud.frame_rate = FrameRate::Fps60;
+        rec.take(&game, &format!("{name}-60"))?;
+        rec.hud.frame_rate = FrameRate::Fps120;
         rec.hud.paused = false;
         rec.hud.color_chart = true;
         rec.take(&game, &format!("swatches-{width}"))?;
@@ -169,11 +175,28 @@ fn interface(dir: &Path) -> Result<()> {
     rec.capture_hud(&game, "text-repeat")
 }
 
+fn high_refresh(dir: &Path) -> Result<()> {
+    let scene = serde_json::from_str(include_str!("../../demo.json"))?;
+    let game = crate::preview::Preview::new(scene, peach_save::SaveStore::new(dir))?;
+    let mut rec = Recorder::new(dir, &game, 1280)?;
+    let camera = game.camera();
+    for (name, time) in [
+        ("refresh-start", 1.),
+        ("refresh-half", 1. + 1. / 120.),
+        ("refresh-next", 1. + 1. / 60.),
+        ("refresh-held", 1. + 1. / 60.),
+    ] {
+        rec.capture_at(&game, name, camera, time)?;
+    }
+    Ok(())
+}
+
 pub fn capture(dir: &Path) -> Result<Value> {
     fs::create_dir_all(dir)?;
     preview(dir)?;
     material_packs(dir)?;
     interface(dir)?;
+    high_refresh(dir)?;
     probe::capture(dir)?;
     Ok(json!({"status":"passed","commit":source(),"directory":dir}))
 }

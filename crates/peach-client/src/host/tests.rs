@@ -9,6 +9,8 @@ struct TestGame {
     resets: usize,
     fps: bool,
     view: u8,
+    steps: u32,
+    travel: f32,
     overlay: crate::Overlay,
     widgets: Vec<Widget>,
     events: Vec<UiEvent>,
@@ -43,10 +45,16 @@ impl Game for TestGame {
     fn scenery(&self) -> &[Cuboid] {
         &[]
     }
-    fn tick(&mut self, _: Tick<'_>) {}
+    fn tick(&mut self, step: Tick<'_>) {
+        self.steps += 1;
+        self.travel += step.input.movement().y * Tick::SECONDS;
+    }
+    fn time(&self) -> f32 {
+        self.steps as f32 * Tick::SECONDS
+    }
     fn camera(&self) -> Camera {
         Camera {
-            eye: Vec3::X * self.view as f32,
+            eye: Vec3::X * (self.view as f32 + self.travel),
             yaw: 0.,
             pitch: 0.,
             vertical_fov: 1.,
@@ -86,6 +94,40 @@ fn input(host: &mut Host<TestGame>, milliseconds: u64) -> Input {
     input
 }
 const SIZE: Vec2 = Vec2::new(640., 360.);
+
+#[test]
+fn high_refresh_samples_smooth_camera_and_effects_without_extra_ticks() {
+    let mut baseline = None;
+    for fps in [60, 120, 144] {
+        let mut host = host();
+        host.clock
+            .push(Duration::ZERO, Action::Key(Button::Forward, true));
+        let mut samples = Vec::new();
+        for frame in 1..=fps {
+            let now = Duration::from_nanos((frame * 1_000_000_000_u64).div_ceil(fps));
+            samples.push(host.sample(now));
+        }
+        assert_eq!(host.game.steps, 60);
+        let final_position = host.game.camera().eye;
+        assert!((final_position.x - 1.).abs() < 0.00001);
+        if let Some(expected) = baseline {
+            assert_eq!(final_position, expected);
+        } else {
+            baseline = Some(final_position);
+        }
+        if fps == 120 {
+            for pair in samples[1..].windows(2) {
+                assert!(pair[1].0.eye.x > pair[0].0.eye.x);
+                assert!(pair[1].1 > pair[0].1);
+            }
+            assert!((samples[2].0.eye.x - Tick::SECONDS * 0.5).abs() < 0.00001);
+        }
+        host.hud.paused = true;
+        let paused = host.sample(Duration::from_secs(2));
+        assert_eq!(host.sample(Duration::from_secs(3)), paused);
+        assert_eq!(host.game.steps, 60);
+    }
+}
 
 #[test]
 fn game_buttons_require_release_on_the_same_id_without_leaking_shots() {
