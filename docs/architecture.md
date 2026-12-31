@@ -1,6 +1,6 @@
 # 编辑器与引擎架构
 
-项目只有两个职责边界。编辑器创建场景并调用引擎预览；引擎提供可独立复用的 Rust 库。
+PeachCore 是引擎与编辑器工程，不是具体游戏。编辑器创建场景并调用引擎预览；引擎提供可独立复用的 Rust 库。预览中的移动、碰撞和拆建用于验证公共接口，不定义上层应用的玩法。
 
 ## 依赖关系
 
@@ -19,6 +19,12 @@ flowchart TD
 
 工作区由五个引擎库和一个编辑器辅助包组成。公开的 Rust 库保持 crates 目录原位置，避免无必要的导入路径变化。编辑器界面和 native 预览放在同一个 tools/editor 目录。原生工具输出 peach.exe，Android 构建输出 libpeach_editor.so 用于验证引擎接入，不是已交付的 Android 编辑器应用。
 
+## 独立网络库
+
+[PeachNet](https://github.com/VoxelSpring/PeachNet) 提供会话传输、输入预测与权威校正、历史场景查询和实体差量同步。它是引擎可选用的通用网络库，具有独立 Git 仓库、Cargo 清单和云端工作流；本地可嵌套于 `PeachCore/PeachNet/`，由父仓库本地忽略，不属于上述 Cargo 依赖图，也不是 Git 子模块。
+
+当前 PeachCore 工作区尚未依赖或调用 PeachNet。旧内置 `crates/peach-net` 与联机演示的移除，只涉及旧工作区内容。接入时由宿主把网络输入、权威状态与引擎固定步衔接，业务规则通过上层接口提供。网络接口与传输语义见[网络通信](network.md)。
+
 ## 编辑与预览
 
 scene.js 的 Level 维护编辑历史、方块和出生点。导出 peach.scene/1，字段中可包含自包含的材质包。native/src/scene.rs 解析并检查同一协议，生成 VoxelWorld 和可见面网格。preview.rs 负责编辑器预览状态，通过 peach-client::Game 提供相机、几何、控件与声音。
@@ -34,7 +40,7 @@ scene.js 的 Level 维护编辑历史、方块和出生点。导出 peach.scene/
 | 库 | 当前能力 |
 | --- | --- |
 | peach-core | Clock、Input、Camera、Ray、角色胶囊、刚体、触发器、网格寻路 |
-| peach-client | Game 生命周期、窗口、Cuboid/Model/Mesh、动态物体、光源、离屏捕获、字体和控件、OBJ 资源、CPU 骨骼动画、材质包 |
+| peach-client | 宿主生命周期（Game trait）、窗口、Cuboid/Model/Mesh、动态物体、光源、离屏捕获、字体和控件、OBJ 资源、CPU 骨骼动画、材质包 |
 | peach-voxel | 稀疏区块、格子与射线、版本化编辑、表面网格、流送和区块存储 |
 | peach-audio | Cue、WAV 读取、声部混音、空间音量与平台输出 |
 | peach-save | 版本化数据槽、原子写入、备份恢复和迁移 |

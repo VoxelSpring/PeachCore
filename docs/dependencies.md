@@ -17,4 +17,6 @@
 
 Windows 打包脚本根据实际 Cargo 构建消息收集第三方声明，随包附 THIRD-PARTY.txt、RUST-LIBRARY.html 和字体许可。编辑器使用原生 HTML、CSS、JavaScript，无前端运行依赖和外部 CDN；Node 仅用于开发测试。
 
-不再维护 TypeScript、Lua、C# 绑定依赖，也不再打包独立联机服务或游戏内容。字体原件来源、摘要和许可见 [fonts/README.md](../crates/peach-client/fonts/README.md)。
+独立网络库 [PeachNet](https://github.com/VoxelSpring/PeachNet) 的 Quinn、Tokio、Rustls 与可选 KCP 依赖由其自身 Cargo.toml 和 Cargo.lock 管理。它尚未接入 PeachCore 工作区，不计入上表或当前编辑器发布包。协议与仓库关系见[网络通信](network.md)。
+
+不再维护 TypeScript、Lua、C# 绑定依赖，也不再打包旧独立联机服务或游戏内容。字体原件来源、摘要和许可见 [fonts/README.md](../crates/peach-client/fonts/README.md)。

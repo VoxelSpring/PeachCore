@@ -1,6 +1,6 @@
 # 桃核 · PeachCore
 
-桃核由 **编辑器和 Rust 引擎** 两部分组成。当前工作集中在场景编辑、原生预览，以及两者共用的数据和渲染能力。
+桃核是可复用的 **Rust 引擎**，配套离线场景编辑器与原生预览工具。本项目不交付具体游戏；预览和示例场景用于验证引擎能力。当前工作集中在场景编辑、原生预览，以及两者共用的数据和渲染能力。
 
 ## 使用编辑器
 
@@ -31,10 +31,11 @@ Windows 云构建包含编辑器文件和一个原生辅助程序 peach.exe。�
 | crates/peach-audio | 音效事件、WAV、混音与输出 |
 | crates/peach-save | 有版本的原子存档、备份和迁移 |
 | tools/editor | 离线编辑器，native 子目录为原生预览与校验 |
+| PeachNet/（可选本地目录） | 独立网络库仓库，不属于 PeachCore Cargo 工作区；见[网络通信](docs/network.md) |
 | assets/material-packs | 内置材质包源文件 |
 | tools | 云端画面校验、打包和材质同步脚本 |
 
-引擎库不依赖编辑器。旧游戏样例、联机演示、脚本语言绑定和项目模板已从当前源码及发布包移除，历史版本可从 Git 查询。
+引擎库不依赖编辑器。旧内置游戏样例、联机演示、`crates/peach-net`、脚本语言绑定和项目模板已从 PeachCore 工作区及发布包移除，历史版本可从 Git 查询。网络能力由独立维护的 [PeachNet](https://github.com/VoxelSpring/PeachNet) 提供；本地可位于 `PeachCore/PeachNet/`，当前主工程尚未接入。其协议、接口与验证边界见[网络通信](docs/network.md)。
 
 ## 开发与验证
 
@@ -44,6 +45,6 @@ Rust 编译、测试、Clippy、Windows 发布和 Android ARM64 链接检查统�
 node --test tools/editor/editor.test.cjs
 ```
 
-[编辑器使用](tools/editor/README.md) · [引擎接口](docs/engine-api.md) · [架构](docs/architecture.md) · [材质包](docs/material-packs.md) · [验证](docs/validation.md) · [依赖与许可](docs/dependencies.md) · [Agent 入口](AGENTS.md)
+[编辑器使用](tools/editor/README.md) · [引擎接口](docs/engine-api.md) · [架构](docs/architecture.md) · [网络通信](docs/network.md) · [材质包](docs/material-packs.md) · [验证](docs/validation.md) · [依赖与许可](docs/dependencies.md) · [Agent 入口](AGENTS.md)
 
 项目适用 [LICENSE](LICENSE)，第三方组件及字体沿用各自许可。

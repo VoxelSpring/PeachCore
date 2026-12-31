@@ -1,6 +1,6 @@
 # 当前接口与编辑器上手
 
-项目提供五个 Rust 引擎库，以及编辑器的原生校验和预览工具。所有命令均作用于编辑器数据。
+PeachCore 提供五个 Rust 引擎库，以及编辑器的原生校验和预览工具。所有命令均作用于编辑器数据；预览是引擎验证工具，不是具体游戏。独立网络库 PeachNet 的接口与接入状态见[网络通信](network.md)。
 
 ## 编辑器流程
 
@@ -28,11 +28,11 @@
 | capture directory | 生成编辑器预览与引擎画面回归数据 |
 | benchmark scene.json [frames] | 1280×720 离屏基准，16 至 600 帧，默认 120 帧；含同步回读成本 |
 
-命令输出 JSON，失败时退出码为 2。peach.exe 保留原文件名便于使用，旧版 play 命令统一改为 preview。独立游戏、联机、脚本批次、回放样例和项目模板入口已移除。
+命令输出 JSON，失败时退出码为 2。peach.exe 保留原文件名便于使用，旧版 play 命令统一改为 preview。旧独立游戏、联机演示、脚本批次、回放样例和项目模板命令已移除；独立 PeachNet 网络库仍单独维护。
 
 ## Rust 引擎
 
-核心生命周期在 [Game](../crates/peach-client/src/lib.rs)。实现 scenery、tick、camera 和 reset_view 后调用 peach_client::run，宿主负责窗口、输入、60 Hz 调度和渲染。models、dynamic、lights、widgets、material_pack、sounds 等方法按需提供。geometry_revision 用于几何拓扑更新，材质包和动态变换有独立更新路径。
+宿主生命周期由 [Game trait](../crates/peach-client/src/lib.rs) 定义。`Game` 是现有公共接口名称，编辑器原生预览也实现此接口，不表示本项目交付一个游戏。实现 scenery、tick、camera 和 reset_view 后调用 peach_client::run，宿主负责窗口、输入、60 Hz 调度和渲染。models、dynamic、lights、widgets、material_pack、sounds 等方法按需提供。geometry_revision 用于几何拓扑更新，材质包和动态变换有独立更新路径。
 
 渲染默认以 `FrameRate::Fps120` 调度，设置菜单可切换 `Fps60`，选择保存在设备设置中。宿主使用独立的渲染截止时间，相机与着色器时间在两次 tick 之间插值；移动、碰撞和声音仍由 60 Hz 的 tick 推进。暂停、失焦和最小化时停止连续重绘。显示器同步与 GPU 性能可能限制实际帧率。`Offscreen::frame_at` 可指定插值后的着色器时间做画面检查，原 `frame` 接口继续使用 `Game::time()`。
 
