@@ -1,5 +1,6 @@
 // Classic script so the editor also works from file://, without a local server.
 const PeachScene = (() => {
+  const packs = typeof module === 'object' ? require('./packs.js') : PeachPacks;
   const schema = 'peach.scene/1';
   const limit = 16384;
   const materials = ['空格', '青石', '木材', '青草', '黄铜', '水面', '花瓣'];
@@ -13,7 +14,9 @@ const PeachScene = (() => {
   // A level is always valid. Fail imports before replacing any part of the working document.
   class Level {
     constructor(doc) {
-      if (!fields(doc, ['schema', 'size', 'spawn', 'blocks']) || doc.schema !== schema)
+      const names = ['schema', 'size', 'spawn', 'blocks'];
+      if (doc && Object.hasOwn(doc,'material_pack')) names.push('material_pack');
+      if (!fields(doc, names) || doc.schema !== schema)
         throw Error('需要 peach.scene/1 的 schema、size、spawn 和 blocks 四个字段');
       if (!tuple(doc.size, 2) || !doc.size.every(n => within(n, 1, 128)))
         throw Error('宽度和深度必须是 1 至 128 的整数');
@@ -21,6 +24,7 @@ const PeachScene = (() => {
       if (!tuple(doc.spawn, 2) || !this.contains(doc.spawn[0], 0, doc.spawn[1]))
         throw Error('出生点必须位于地图内的整数格');
       this.spawn = [...doc.spawn];
+      this.materialPack = packs.validate(doc.material_pack ?? null);
       if (!Array.isArray(doc.blocks) || doc.blocks.length > limit)
         throw Error('blocks 必须为数组，最多容纳 16384 个方块');
       this.blocks = new Map();
@@ -46,11 +50,19 @@ const PeachScene = (() => {
     document() {
       const blocks = [...this.blocks.keys()].sort((a,b) => a - b)
         .map(id => ({cell: cell(id), block: this.blocks.get(id)}));
-      return {schema, size: [...this.size], spawn: [...this.spawn], blocks};
+      const doc = {schema, size: [...this.size], spawn: [...this.spawn], blocks};
+      if (this.materialPack) doc.material_pack = packs.validate(this.materialPack);
+      return doc;
     }
     // One brush stroke (including repeated visits) occupies one step of history.
     begin() {
-      this.pending ??= {before: this.revision, from: this.spawn, changes: new Map()};
+      this.pending ??= {before: this.revision, from: this.spawn, packFrom: this.materialPack, changes: new Map()};
+    }
+    setMaterialPack(value) {
+      const pack = packs.validate(value);
+      if (JSON.stringify(pack) === JSON.stringify(this.materialPack)) return;
+      this.begin();
+      this.materialPack = pack;
     }
     write(id, value) {
       if (value) this.blocks.set(id, value);
@@ -78,9 +90,11 @@ const PeachScene = (() => {
     commit() {
       const step = this.pending;
       this.pending = null;
-      if (!step || (!step.changes.size && this.isSpawn(...step.from))) return;
+      if (!step || (!step.changes.size && this.isSpawn(...step.from) &&
+          JSON.stringify(step.packFrom) === JSON.stringify(this.materialPack))) return;
       step.after = this.revision = ++this.serial;
       step.to = this.spawn;
+      step.packTo = this.materialPack;
       this.undo.push(step);
       if (this.undo.length > 80) this.undo.shift();
       this.redo.length = 0;
@@ -92,6 +106,7 @@ const PeachScene = (() => {
       for (const [id, pair] of step.changes) this.write(id, pair[forward ? 1 : 0]);
       this.revision = forward ? step.after : step.before;
       this.spawn = forward ? step.to : step.from;
+      this.materialPack = forward ? step.packTo : step.packFrom;
       (forward ? this.undo : this.redo).push(step);
     }
   }

@@ -84,6 +84,10 @@ jobs:
           cargo build --locked -p peach
           ./target/debug/peach.exe check samples/sprout/content > artifacts/content.json
           ./target/debug/peach.exe check tools/editor/demo.json > artifacts/sandbox.json
+          ./target/debug/peach.exe pack list > artifacts/material-packs.json
+          foreach ($pack in 'classic', 'ink', 'candy') {
+            ./target/debug/peach.exe pack check "assets/material-packs/$pack.json" > "artifacts/pack-$pack-check.json"
+          }
           ./target/debug/peach.exe describe > artifacts/commands.json
           ./target/debug/peach.exe inspect taoxi/lamp/west > artifacts/west.json
           ./target/debug/peach.exe inspect range/target > artifacts/target.json

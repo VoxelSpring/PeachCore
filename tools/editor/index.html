@@ -6,6 +6,8 @@
   <meta name="description" content="离线绘制、检查并导出桃核体素关卡。">
   <title>桃核 · 关卡编辑器</title>
   <link rel="stylesheet" href="editor.css">
+  <script defer src="builtin-packs.js"></script>
+  <script defer src="packs.js"></script>
   <script defer src="scene.js"></script>
   <script defer src="editor.js"></script>
 </head>
@@ -37,6 +39,13 @@
       <p role="status" id="notice" hidden></p>
     </section>
     <aside>
+      <section class="pack-picker">
+        <label for="pack">材质包</label>
+        <select id="pack" aria-label="材质包"></select>
+        <div class="row"><button id="import-pack">导入材质包</button><button id="export-pack">导出包</button></div>
+        <input id="pack-file" type="file" hidden accept=".json,application/json">
+        <p>外观随关卡一起导出</p>
+      </section>
       <section class="palette">
         <h2>材质 <small>1 — 6</small></h2><div id="materials"></div>
       </section>

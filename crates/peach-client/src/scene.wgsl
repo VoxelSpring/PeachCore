@@ -7,6 +7,7 @@ struct View {
     sun: vec4f,
     lights: array<vec4f, 4>, // xyz in meters, w radius
     colors: array<vec4f, 4>,
+    materials: vec4u,
 }
 @group(0) @binding(0) var<uniform> camera: View;
 @group(0) @binding(1) var near_map: texture_depth_2d;
@@ -15,6 +16,8 @@ struct View {
 @group(0) @binding(4) var opaque: texture_depth_2d;
 @group(0) @binding(5) var<uniform> projection: mat4x4f;
 @group(0) @binding(6) var glyphs: texture_2d<f32>;
+@group(1) @binding(0) var surface_tiles: texture_2d_array<f32>;
+@group(1) @binding(1) var surface_sampler: sampler;
 
 const WATER = 1.0;
 const EMISSIVE = 2.0;
@@ -296,9 +299,24 @@ fn water(in: Varying, dist: f32, sunlight: f32) -> vec3f {
     let p = in.world;
     let n = normalize(in.normal);
     let dist = distance(camera.eye.xyz, p);
+    let textured = (camera.materials.x & (1u << u32(in.kind))) != 0u;
     var color = in.color.rgb;
+    if textured {
+        var uv = vec2f(p.x, -p.z);
+        var face = 1;
+        if abs(n.y) > 0.5 {
+            face = select(2, 0, n.y > 0.0);
+        } else if abs(n.x) > 0.5 {
+            uv = vec2f(p.z, -p.y);
+        } else {
+            uv = vec2f(p.x, -p.y);
+        }
+        color = textureSampleLevel(surface_tiles, surface_sampler, uv, i32(in.kind) * 3 + face, 0.0).rgb;
+    }
     if in.kind == WATER {
-        color = water(in, dist, visibility(p, n));
+        var surface = in;
+        surface.color = vec4f(color, in.color.a);
+        color = water(surface, dist, visibility(p, n));
     } else if in.kind != EMISSIVE {
         let diffuse = max(0.0, dot(n, camera.sun.xyz));
         let sun = diffuse * visibility(p, n);
@@ -306,15 +324,15 @@ fn water(in: Varying, dist: f32, sunlight: f32) -> vec3f {
         let direct = sun * vec3f(1.31, 1.07, 0.79);
         let eye = normalize(camera.eye.xyz - p);
         let specular = max(0.0, dot(eye, reflect(-camera.sun.xyz, n)));
-        if in.kind == WOOD {
+        if in.kind == WOOD && !textured {
             color *= timber(in.uv, p, dist);
-        } else if in.kind == STONE {
+        } else if in.kind == STONE && !textured {
             let fleck = noise(floor((p.xz + p.y * vec2f(0.46, 1.17)) * 12.0));
             color *= (0.91 + 0.18 * fleck) * mix(0.54, 1.0, smoothstep(0.0, 0.52, p.y));
-        } else if in.kind == GRASS {
+        } else if in.kind == GRASS && !textured {
             let tuft = noise(floor(p.xz * 14.0));
             color *= select(0.78, 1.03, n.y > 0.5) * (0.93 + 0.14 * tuft);
-        } else if in.kind == TARGET {
+        } else if in.kind == TARGET && !textured {
             color = rings(in.uv, n, color);
         }
         let occlusion = contact(in, n, dist);

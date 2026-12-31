@@ -1065,6 +1065,8 @@ dependencies = [
  "peach-audio",
  "peach-core",
  "pollster",
+ "serde",
+ "serde_json",
  "swash",
  "wgpu",
  "winit",

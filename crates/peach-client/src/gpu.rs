@@ -1,5 +1,6 @@
 //! Shared rendering path for windows and headless regression captures.
 mod geometry;
+mod materials;
 mod passes;
 mod readback;
 
@@ -26,6 +27,8 @@ pub struct RenderStats {
     pub dynamic_bytes: u64,
     /// New R8 coverage masks uploaded since this device was created.
     pub glyph_uploads: u64,
+    pub material_uploads: u64,
+    pub material_bytes: u64,
     pub frames: u64,
     /// Most recent GPU interval, excluding readback. None if unsupported.
     pub gpu_ms: Option<f64>,
@@ -64,12 +67,14 @@ struct View {
     sun: [f32; 4],
     lights: [[f32; 4]; 4],
     colors: [[f32; 4]; 4],
+    materials: [u32; 4],
 }
 
 pub(crate) struct Gpu {
     pub device: Device,
     pub queue: Queue,
     geometry: Geometry,
+    materials: materials::MaterialTiles,
     glyphs: GlyphAtlas,
     passes: Passes,
     targets: Targets,
@@ -122,6 +127,7 @@ impl Gpu {
         let mut stats = RenderStats::default();
         let geometry = Geometry::new(&device, game, &mut stats)?;
         let passes = Passes::new(&device, format);
+        let materials = materials::MaterialTiles::new(&device, &passes.color);
         let size = Extent3d {
             width,
             height,
@@ -132,6 +138,7 @@ impl Gpu {
             device,
             queue,
             geometry,
+            materials,
             glyphs: GlyphAtlas::default(),
             passes,
             targets,
@@ -155,6 +162,9 @@ impl Gpu {
         let aspect = self.size.width as f32 / self.size.height as f32;
         let vp = camera.view_projection(aspect);
         let logical = Hud::extent(self.size.width, self.size.height);
+        let material_mask =
+            self.materials
+                .update(&self.queue, game.material_pack(), &mut self.stats);
         let mut view = View {
             vp: vp.to_cols_array(),
             inverse_vp: vp.inverse().to_cols_array(),
@@ -167,6 +177,7 @@ impl Gpu {
                 f32::from(hud.reduced_motion as u8),
             ],
             sun: SUN.normalize().extend(0.).to_array(),
+            materials: [material_mask, 0, 0, 0],
             ..View::zeroed()
         };
         for (i, light) in game.lights().iter().take(4).enumerate() {
@@ -246,6 +257,7 @@ impl Gpu {
             });
             pass.set_pipeline(&self.passes.color);
             pass.set_bind_group(0, &self.targets.bindings, &[]);
+            pass.set_bind_group(1, &self.materials.bindings, &[]);
             self.geometry.draw(&mut pass, true);
         }
         if let Some(out) = &self.targets.output {

@@ -193,6 +193,31 @@ def sandbox():
     return {"nearer_pixels": nearer}
 
 
+def material_packs():
+    legacy = rgba("pack-legacy")
+    assert legacy == rgba("pack-restored"), "disabling the pack did not restore the original frame"
+    assert rgba("pack-candy") == rgba("pack-repeat"), "unchanged pack changed across redraw"
+    assert rgba("pack-custom") == rgba("pack-rebuilt"), "device recreation lost the custom pack"
+    depth = rgba("pack-legacy-depth")
+    images = [legacy]
+    for i, pack in enumerate(["classic", "ink", "candy"], 1):
+        name = f"pack-{pack}"
+        assert rgba(name + "-depth") == depth, "pack replacement changed world depth"
+        frame = rgba(name)
+        # Ignore widgets and compare only the world below them.
+        assert sum(a != b for a, b in zip(frame[1280*200*4::4], images[-1][1280*200*4::4])) > 5000, name
+        images.append(frame)
+        info = report(name)
+        assert info["material_pack"]["id"] == pack
+        assert info["stats"]["material_uploads"] == i
+        assert info["stats"]["static_uploads"] == 1, "pack replacement reuploaded geometry"
+    assert report("pack-repeat")["stats"]["material_uploads"] == 3
+    assert report("pack-custom")["stats"]["material_uploads"] == 4
+    assert rgba("pack-custom") != rgba("pack-candy"), "same-id custom texture was not uploaded"
+    assert report("pack-rebuilt")["stats"]["material_uploads"] == 1
+    return {"packs": 3, "geometry_uploads": 1, "same_id_replacement": True, "device_recovery": True}
+
+
 def main():
     frames = []
     for path in sorted(ROOT.glob("*.rgba")):
@@ -219,7 +244,7 @@ def main():
                     assert abs(y+h/2-ui["logical"][1]/2) <= 0.5
         stage = "baseline"
         verify()
-        for stage, check in [("text", typography), ("W1", bridge), ("W2", valley), ("W3", shooting), ("sandbox", sandbox)]:
+        for stage, check in [("text", typography), ("W1", bridge), ("W2", valley), ("W3", shooting), ("sandbox", sandbox), ("material_packs", material_packs)]:
             outcome[stage] = check()
         outcome.update(status="passed", commit=frames[0]["commit"])
     except Exception as error:

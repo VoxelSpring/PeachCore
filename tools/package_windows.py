@@ -77,8 +77,10 @@ def main():
     for client in ("sprout.exe", "range.exe", "peach.exe", "peach-server.exe", "peach-peer.exe"):
         shutil.copyfile(ROOT / "target/release" / client, PAYLOAD / client)
     (PAYLOAD / "editor").mkdir()
-    for name in ("index.html", "editor.css", "editor.js", "scene.js", "demo.json", "README.md"):
+    for name in ("index.html", "editor.css", "editor.js", "scene.js", "packs.js", "builtin-packs.js", "demo.json", "README.md"):
         shutil.copyfile(ROOT / "tools/editor" / name, PAYLOAD / "editor" / name)
+    shutil.copytree(ROOT / "assets/material-packs", PAYLOAD / "material-packs")
+    shutil.copyfile(ROOT / "docs/material-packs.md", PAYLOAD / "material-packs/README.md")
     shutil.copyfile(ROOT / "crates/peach-net/README.md", PAYLOAD / "network.md")
     shutil.copytree(ROOT / "bindings", PAYLOAD / "bindings",
                     ignore=shutil.ignore_patterns("node_modules", "bin", "obj", "__pycache__", ".gitignore"))
@@ -113,6 +115,12 @@ Esc 或右上角按钮打开设置。用 Tab 和方向键调整选项，Esc 返�
 双击 editor\index.html 离线编辑关卡。用以下命令试玩示例，左键拆除、右键放置、Q 换材、F 存档。
 .\peach.exe play editor\demo.json
 .\peach.exe play editor\demo.json --resume
+.\peach.exe play editor\demo.json --pack candy
+.\peach.exe pack list
+.\peach.exe pack export classic my-pack.json
+.\peach.exe pack check my-pack.json
+材质包支持顶、侧、底三面 16×16 像素贴图。编辑器可选三套风格、导入自定义包，导出关卡会包含贴图。
+游戏中点击外观按钮，或用 Tab 选中它后按 Enter，可切换风格；F 存档会保存当前材质包。
 .\peach.exe save export editor\demo.json edited.json
 共同建造时先启动 peach-server.exe，再用独立窗口分别运行下列命令。
 .\peach.exe join alice

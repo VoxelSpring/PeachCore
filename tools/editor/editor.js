@@ -11,6 +11,8 @@ const palette = [
 let level, name, saved, selected, hover, gesture, timer;
 let layer = 0, tool = 'select', material = 2, iso = true, space = false;
 let width, height, base, ox, oy, scale = 1, pending = false;
+let shownPack;
+const tileCache = new WeakMap();
 const tools = [...document.querySelectorAll('[data-tool]')];
 const hints = {
   select:'点击选择方块，按 Delete 删除', paint:'点击叠放方块，俯视图可连续绘制',
@@ -36,6 +38,7 @@ function load(doc, filename) {
 }
 function coord([x,y,z]) { return 'X ' + x + '  Y ' + y + '  Z ' + z; }
 function update() {
+  updatePack();
   $('name').textContent = name + (dirty() ? ' ·' : '');
   $('name').classList.toggle('dirty', dirty());
   $('undo').disabled = !level.undo.length;
@@ -121,6 +124,63 @@ function poly(points, fill, stroke, line = 1) {
 function rect(x,y,s) {
   return iso ? [[x,y],[x+s,y+s/2],[x,y+s],[x-s,y+s/2]] : [[x,y],[x+s,y],[x+s,y+s],[x,y+s]];
 }
+function tileImage(block, face) {
+  const pack = level.materialPack;
+  if (!pack) return null;
+  if (!tileCache.has(pack)) tileCache.set(pack,new Map());
+  const cache = tileCache.get(pack), key = block + '/' + face;
+  if (cache.has(key)) return cache.get(key);
+  const tile = PeachPacks.tile(pack,block,face);
+  if (!tile) return null;
+  const image = document.createElement('canvas');
+  image.width = image.height = 16;
+  const c = image.getContext('2d');
+  tile.rows.forEach((row,y) => [...row].forEach((v,x) => {
+    c.fillStyle = 'rgb(' + tile.palette[parseInt(v,16)].join(',') + ')';
+    c.fillRect(x,y,1,1);
+  }));
+  cache.set(key,image);
+  return image;
+}
+function texturedFace(points, block, face, shade) {
+  const image = tileImage(block,face);
+  if (!image) return;
+  const [a,b,,d] = points;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.transform((b[0]-a[0])/16,(b[1]-a[1])/16,(d[0]-a[0])/16,(d[1]-a[1])/16,a[0],a[1]);
+  if (face === 'top') { ctx.translate(0,16); ctx.scale(1,-1); }
+  ctx.drawImage(image,0,0);
+  if (shade) { ctx.fillStyle = 'rgba(12,28,30,' + shade + ')'; ctx.fillRect(0,0,16,16); }
+  ctx.restore();
+}
+function updatePack() {
+  if (shownPack === level.materialPack) return;
+  shownPack = level.materialPack;
+  const selector = $('pack');
+  selector.replaceChildren(new Option('原始外观',''));
+  let match = '';
+  for (const pack of PeachPacks.builtins) {
+    selector.add(new Option(pack.name,pack.id));
+    if (JSON.stringify(pack) === JSON.stringify(shownPack)) match = pack.id;
+  }
+  if (shownPack && !match) { selector.add(new Option(shownPack.name + ' · 自定义','custom')); match = 'custom'; }
+  selector.value = match;
+  $('export-pack').disabled = !shownPack;
+  for (let i = 1; i < materials.length; i++) {
+    const button = $('materials').children[i-1];
+    if (!button) continue;
+    const tile = tileImage(i,'top');
+    if (tile) {
+      const c = document.createElement('canvas'); c.width = c.height = 16; c.className = 'swatch';
+      c.getContext('2d').drawImage(tile,0,0);
+      button.replaceChildren(c,document.createTextNode(materials[i]));
+    } else {
+      const [top,left,right] = palette[i];
+      button.innerHTML = '<svg viewBox="0 0 36 36" aria-hidden="true"><path fill="'+top+'" d="M2 10 18 2 34 10 18 18Z"/><path fill="'+left+'" d="M2 10 18 18V34L2 26Z"/><path fill="'+right+'" d="M18 18 34 10V26L18 34Z"/></svg>' + materials[i];
+    }
+  }
+}
 function at(x,y,z,s) {
   return iso ? [ox+(x-z)*s,oy+((x+z)/2-y)*s] : [ox+x*s,oy+z*s];
 }
@@ -163,13 +223,17 @@ function cube(x, z, y, block, s) {
       if (block ? level.at(x+(dir===1),y,z+(dir===-1)) : dir===1 ? x+1 < level.size[0] : z+1 < level.size[1]) continue;
       const l = a+dir*s, t = b+s/2;
       const color = colors[dir===1 ? 2 : 1];
-      poly([[l,t],[a,b+s],[a,b+s+h],[l,t+h]],color,color,.6);
+      const side = [[l,t],[a,b+s],[a,b+s+h],[l,t+h]];
+      poly(side,color,color,.6);
+      texturedFace(side,block,'side',dir===1 ? .24 : .1);
     }
     if (block && level.at(x,y+1,z)) return;
   }
   const face = rect(a,b,s);
   poly(face,colors[0],grid || colors[0],grid ? 1 : .65);
-  if (block === 5 && s > 8) {
+  texturedFace(face,block,'top',0);
+  if (grid) poly(face,null,grid,1);
+  if (block === 5 && s > 8 && !tileImage(block,'top')) {
     const mid = a+(iso ? 0 : .5*s);
     ctx.fillStyle = '#d6ffffb0';
     ctx.fillRect(mid-s*.25,b+s*.38,s*.42,s*.045);
@@ -308,6 +372,30 @@ $('dimensions').onsubmit = e => {
   load({schema,size,spawn:[0,0],blocks:[]},'新关卡');
 };
 $('open').onclick = () => $('file').click();
+$('pack').onchange = () => {
+  if ($('pack').value === 'custom') return;
+  level.setMaterialPack(PeachPacks.builtins.find(p => p.id === $('pack').value) || null);
+  level.commit(); update();
+};
+$('import-pack').onclick = () => $('pack-file').click();
+$('pack-file').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 262144) throw Error('材质包超过 256 KiB');
+    level.setMaterialPack(JSON.parse(await file.text()));
+    level.commit(); update(); notice('已导入材质包');
+  } catch (err) { notice('无法导入材质包 · ' + err.message); }
+};
+function download(value, filename) {
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(value)], {type:'application/json'}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),30000);
+}
+$('export-pack').onclick = () => { if (level.materialPack) download(level.materialPack,level.materialPack.id + '.json'); };
 $('file').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
@@ -325,15 +413,12 @@ $('export').onclick = () => {
   level.commit();
   const doc = level.document();
   new Level(doc);
-  const link = document.createElement('a');
-  link.download = name + '.json';
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(doc)], {type:'application/json'}));
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href),30000);
+  download(doc,name + '.json');
   saved = level.revision;
   update();
 };
 window.onkeydown = e => {
+  if (['SELECT','INPUT','TEXTAREA'].includes(e.target.tagName)) return;
   if (document.querySelector('dialog[open]') || gesture || e.altKey) return;
   const k = e.key.toLowerCase();
   const shortcut = e.ctrlKey || e.metaKey;

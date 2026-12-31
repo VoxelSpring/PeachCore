@@ -4,6 +4,8 @@
 
 ## 从编辑器到可玩的地图
 
+现在可在编辑器选择桃溪原色、水墨山色或糖果积木材质包，也可导入自定义包。导出的关卡及游戏存档包含完整贴图。命令行可用 `peach play editor/demo.json --pack candy`，或以 `peach pack export classic my-pack.json` 为起点制作新包。格式和 Rust 接入见[材质包指南](material-packs.md)。
+
 ![离线关卡编辑器与桃溪渡口示例](../tools/editor/preview.png)
 
 双击 `editor/index.html`，选一格，切换材质，再导出 JSON。编辑器默认打开与 `editor/demo.json` 相同的桃溪渡口。以下命令使用随包样例，也可以换成导出的路径。

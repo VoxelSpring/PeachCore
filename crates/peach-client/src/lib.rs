@@ -9,12 +9,14 @@ pub mod assets;
 mod gpu;
 mod host;
 mod hud;
+pub mod material_pack;
 mod mesh;
 pub mod ui;
 
 pub use gpu::{Offscreen, RenderStats, capture};
 pub use host::run;
 pub use hud::Hud;
+pub use material_pack::MaterialPack;
 pub use mesh::{Mesh, Model, Vertex};
 pub use peach_audio as audio;
 pub use peach_audio::Cue;
@@ -102,6 +104,10 @@ pub trait Game {
     }
     fn models(&self) -> &[Model] {
         &[]
+    }
+    /// Optional sRGB surface tiles. Changing a pack does not rebuild geometry.
+    fn material_pack(&self) -> Option<&MaterialPack> {
+        None
     }
     /// Change this when static geometry, model keys or index buffers change.
     /// Transforms, skinned vertices and dynamic objects update independently.

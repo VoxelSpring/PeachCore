@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {Level, demo, schema, pick, key, cell} = require('./scene.js');
 const fixture = require('./demo.json');
+const packs = require('./packs.js');
 
 const empty = () => ({schema, size:[4,5], spawn:[0,0], blocks:[]});
 
@@ -88,4 +89,58 @@ test('isometric picking resolves top, both sides, occlusion and empty ground', (
   }
   map.paint(3,3,3,2);
   assert.deepEqual(pick(map,-.5,-.5), [3,3,3]);
+});
+
+test('offline pack mirror exactly matches the runtime assets, with distinct surface tiles', () => {
+  assert.equal(packs.builtins.length,3);
+  for (const pack of packs.builtins) {
+    assert.deepEqual(pack,require('../../assets/material-packs/' + pack.id + '.json'));
+    assert.deepEqual(packs.validate(pack),pack);
+    for (let block = 1; block <= 6; block++) for (const face of ['top','side','bottom'])
+      assert.equal(packs.tile(pack,block,face).rows.length,16);
+    assert.notDeepEqual(packs.tile(pack,3,'top').rows,packs.tile(pack,3,'side').rows);
+  }
+  assert.equal(new Set(packs.builtins.map(p => JSON.stringify(p.materials))).size,3);
+});
+
+test('pack replacement, undo, redo, legacy import and custom scene roundtrip preserve world data', () => {
+  const level = new Level(fixture);
+  for (const pack of packs.builtins) { level.setMaterialPack(pack); level.commit(); }
+  assert.equal(level.revision,3);
+  assert.equal(level.materialPack.id,'candy');
+  level.travel(false); assert.equal(level.materialPack.id,'ink');
+  level.travel(false); assert.equal(level.materialPack.id,'classic');
+  level.travel(false); assert.deepEqual(level.document(),fixture);
+  level.travel(true);
+  const custom = structuredClone(packs.builtins[0]);
+  custom.name = '自定义青石';
+  custom.materials[0].palette[0] = [200,10,90];
+  level.setMaterialPack(custom); level.commit();
+  assert.equal(level.redo.length,0);
+  const doc = level.document();
+  assert.deepEqual(new Level(doc).document(),doc);
+  const {material_pack,...world} = doc;
+  assert.deepEqual(world,fixture);
+  custom.materials[0].palette[0][0] = 1;
+  material_pack.materials[0].palette[0][0] = 2;
+  assert.equal(level.materialPack.materials[0].palette[0][0],200);
+  level.setMaterialPack(null);level.commit();assert.deepEqual(level.document(),fixture);
+  level.travel(false); assert.equal(level.materialPack.name,'自定义青石');
+});
+
+test('bad pack imports leave the working level and history intact', () => {
+  const level = new Level(fixture);
+  const bad = [];
+  for (const patch of [{id:'../escape'},{name:' '},{tile_size:32},{extra:true},{materials:[]}])
+    bad.push({...structuredClone(packs.builtins[0]),...patch});
+  for (const patch of [{slot:'sky'},{palette:[[256,0,0]]},{top:['000']},{extra:1}]) {
+    const p = structuredClone(packs.builtins[0]);Object.assign(p.materials[0],patch);bad.push(p);
+  }
+  const duplicate = structuredClone(packs.builtins[0]);duplicate.materials[1] = duplicate.materials[0];bad.push(duplicate);
+  const index = structuredClone(packs.builtins[0]);index.materials[0].top[0] = 'ffffffffffffffff';bad.push(index);
+  for (const pack of bad) {
+    assert.throws(() => level.setMaterialPack(pack));
+    assert.throws(() => new Level({...fixture,material_pack:pack}));
+    assert.deepEqual(level.document(),fixture);assert.equal(level.undo.length,0);assert.equal(level.revision,0);
+  }
 });

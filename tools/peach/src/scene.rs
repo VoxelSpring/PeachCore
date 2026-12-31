@@ -1,6 +1,6 @@
 //! Shared by the editor, script bridge and playable sample.
 use glam::{IVec3, Vec3};
-use peach_client::{Material, Mesh, Result};
+use peach_client::{Material, MaterialPack, Mesh, Result};
 use peach_voxel::{CHUNK_SIZE, VoxelWorld};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -23,6 +23,8 @@ pub struct Scene {
     pub size: [i32; 2],
     pub spawn: [i32; 2],
     pub blocks: Vec<Block>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_pack: Option<MaterialPack>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -105,7 +107,8 @@ pub fn check(scene: &Scene) -> Result<Value> {
     }
     Ok(
         json!({"status":"passed", "schema":scene.schema,"size":scene.size,"spawn":scene.spawn,
-        "blocks":scene.blocks.len(),"chunks":world.chunk_count(),"faces":mesh.indices.len()/6}),
+        "blocks":scene.blocks.len(),"chunks":world.chunk_count(),"faces":mesh.indices.len()/6,
+        "material_pack":scene.material_pack.as_ref().map(|p| json!({"id":p.id(),"name":p.name()}))}),
     )
 }
 

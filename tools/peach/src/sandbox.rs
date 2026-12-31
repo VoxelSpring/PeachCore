@@ -2,7 +2,7 @@
 use crate::scene::{self, Block, MAX_BLOCKS, PALETTE, Scene};
 use glam::{IVec3, Vec3};
 use peach_client::{
-    Cuboid, Cue, Game, Material, Model, Overlay, Result,
+    Cuboid, Cue, Game, Material, MaterialPack, Model, Overlay, Result,
     ui::{UiEvent, Widget},
 };
 use peach_core::{
@@ -45,7 +45,11 @@ pub fn export(path: &Path, dest: &Path) -> Result<Value> {
 }
 
 pub fn play(path: &Path, resume: bool) -> Result<Value> {
-    let level = if resume {
+    play_with_pack(path, resume, None)
+}
+
+pub fn play_with_pack(path: &Path, resume: bool, pack: Option<MaterialPack>) -> Result<Value> {
+    let mut level = if resume {
         let (level, report) = saved(path)?;
         if report["recovered"] == true {
             eprintln!("Restored previous intact checkpoint");
@@ -54,6 +58,9 @@ pub fn play(path: &Path, resume: bool) -> Result<Value> {
     } else {
         Scene::read(path)?
     };
+    if let Some(pack) = pack {
+        level.material_pack = Some(pack);
+    }
     peach_client::run(Sandbox::new(level, store(path))?)?;
     Ok(json!({"status":"passed"}))
 }
@@ -67,10 +74,11 @@ pub struct Sandbox {
     floor: Cuboid,
     models: Vec<Model>,
     colliders: Vec<Collider>,
-    controls: [Widget; 2],
+    controls: [Widget; 3],
     material: usize,
     next: bool,
     save: bool,
+    next_pack: bool,
     cues: Vec<Cue>,
     seconds: f32,
 }
@@ -113,15 +121,49 @@ impl Sandbox {
                     [142., 76.],
                     [124., 48.],
                 ),
+                Widget::button("pack", "原始外观").place([0., 0.], [274., 76.], [140., 48.]),
             ],
             material: 0,
             next: false,
             save: false,
+            next_pack: false,
             cues: Vec::new(),
             seconds: 0.,
         };
         game.rebuild();
+        game.update_pack_label();
         Ok(game)
+    }
+
+    fn update_pack_label(&mut self) {
+        self.controls[2].text = self
+            .level
+            .material_pack
+            .as_ref()
+            .map_or("原始外观", MaterialPack::name)
+            .to_owned()
+            .into();
+    }
+
+    /// A presentation-only replacement: block ids, colliders and mesh revisions stay intact.
+    pub fn set_material_pack(&mut self, pack: Option<MaterialPack>) {
+        self.level.material_pack = pack;
+        self.update_pack_label();
+        self.controls[1].text = "未保存".into();
+    }
+
+    fn cycle_pack(&mut self) {
+        let ids = peach_client::material_pack::BUILTIN_IDS;
+        let next = self
+            .level
+            .material_pack
+            .as_ref()
+            .and_then(|p| ids.iter().position(|id| *id == p.id()))
+            .map_or(0, |i| i + 1);
+        let pack = ids
+            .get(next)
+            .map(|id| MaterialPack::builtin(id).expect("validated builtin material pack"));
+        self.set_material_pack(pack);
     }
 
     fn rebuild(&mut self) {
@@ -220,6 +262,9 @@ impl Game for Sandbox {
     fn models(&self) -> &[Model] {
         &self.models
     }
+    fn material_pack(&self) -> Option<&MaterialPack> {
+        self.level.material_pack.as_ref()
+    }
     fn geometry_revision(&self) -> u64 {
         self.world.version()
     }
@@ -258,6 +303,7 @@ impl Game for Sandbox {
         match event {
             UiEvent::Click("material") => self.next = true,
             UiEvent::Click("save") => self.save = true,
+            UiEvent::Click("pack") => self.next_pack = true,
             _ => {}
         }
     }
@@ -265,6 +311,9 @@ impl Game for Sandbox {
         self.cues.clear();
         self.seconds = step.number as f32 * Tick::SECONDS;
         let input = step.input;
+        if std::mem::take(&mut self.next_pack) {
+            self.cycle_pack();
+        }
         self.camera.yaw += input.look.x;
         self.camera.pitch = (self.camera.pitch - input.look.y).clamp(-1.55, 1.55);
         self.player.step(
@@ -320,6 +369,15 @@ mod tests {
         assert_eq!(game.colliders.len(), 6);
         assert_eq!(game.models()[0].mesh.indices.len(), 36);
         let revision = game.geometry_revision();
+        let camera = game.camera();
+        let mesh = game.models()[0].mesh.clone();
+        game.set_material_pack(Some(MaterialPack::builtin("ink").unwrap()));
+        assert_eq!(game.geometry_revision(), revision);
+        assert_eq!(game.models()[0].mesh.vertices, mesh.vertices);
+        assert_eq!(game.models()[0].mesh.indices, mesh.indices);
+        assert_eq!(game.camera(), camera);
+        assert_eq!(game.colliders.len(), 6);
+        assert_eq!(game.target(false), Some(cell));
         game.persist().unwrap();
         assert!(game.edit(cell, false));
         assert!(game.geometry_revision() > revision);
@@ -328,6 +386,7 @@ mod tests {
         assert_eq!(game.target(false), None);
         let (loaded, report) = saved(&path).unwrap();
         assert_eq!(report["faces"], 6);
+        assert_eq!(loaded.material_pack.as_ref().unwrap().id(), "ink");
         assert_eq!(loaded.world().unwrap().get(cell), 1);
         let exported = root.join("edit.json");
         export(&path, &exported).unwrap();
@@ -336,6 +395,10 @@ mod tests {
             1
         );
         assert!(export(&path, &exported).is_err());
+        assert_eq!(
+            Scene::read(&exported).unwrap().material_pack.unwrap().id(),
+            "ink"
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

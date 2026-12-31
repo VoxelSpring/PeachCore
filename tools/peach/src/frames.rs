@@ -61,10 +61,11 @@ impl<'a> Recorder<'a> {
                 "eye_m":camera.eye.to_array(),"yaw_rad":camera.yaw,"pitch_rad":camera.pitch,
                 "vertical_fov":camera.vertical_fov,"view_projection":camera.view_projection(aspect).to_cols_array(),
                 "time_s":game.time(),"exposure":1.,"lights":game.lights().iter().map(|l|l.key).collect::<Vec<_>>(),
+                "material_pack":game.material_pack().map(|p|json!({"id":p.id(),"mask":p.mask()})),
                 "layout":layout,"stats":{"frame":stats.frames,"frame_ms":stats.frame_ms,"gpu_ms":stats.gpu_ms,
                     "static_uploads":stats.static_uploads,"static_bytes":stats.static_bytes,
                     "dynamic_uploads":stats.dynamic_uploads,"dynamic_bytes":stats.dynamic_bytes,
-                    "glyph_uploads":stats.glyph_uploads}
+                    "glyph_uploads":stats.glyph_uploads,"material_uploads":stats.material_uploads,"material_bytes":stats.material_bytes}
             }),
         )
     }
@@ -264,6 +265,31 @@ fn sandbox(dir: &Path) -> Result<()> {
     rec.take(&game, "sandbox-touch")
 }
 
+fn material_packs(dir: &Path) -> Result<()> {
+    let level = serde_json::from_str(include_str!("../../editor/demo.json"))?;
+    let mut game = crate::sandbox::Sandbox::new(level, peach_save::SaveStore::new(dir))?;
+    game.set_material_pack(None);
+    let mut rec = Recorder::new(dir, &game, 1280)?;
+    rec.take(&game, "pack-legacy")?;
+    rec.depth("pack-legacy")?;
+    for id in peach_client::material_pack::BUILTIN_IDS {
+        game.set_material_pack(Some(peach_client::MaterialPack::builtin(id)?));
+        rec.take(&game, &format!("pack-{id}"))?;
+        rec.depth(&format!("pack-{id}"))?;
+    }
+    rec.take(&game, "pack-repeat")?;
+    // Same id, different bytes: the cache must publish the new texture.
+    let mut custom = serde_json::to_value(game.material_pack().unwrap())?;
+    custom["materials"][2]["palette"][0] = json!([220, 90, 190]);
+    game.set_material_pack(Some(serde_json::from_value(custom)?));
+    rec.take(&game, "pack-custom")?;
+    drop(rec);
+    let mut rec = Recorder::new(dir, &game, 1280)?;
+    rec.take(&game, "pack-rebuilt")?;
+    game.set_material_pack(None);
+    rec.take(&game, "pack-restored")
+}
+
 pub fn capture(dir: &Path) -> Result<Value> {
     fs::create_dir_all(dir)?;
     let bridge = replay::lamp(&serde_json::from_str(LAMP_CASE)?)?;
@@ -274,6 +300,7 @@ pub fn capture(dir: &Path) -> Result<Value> {
     valley(dir)?;
     range(dir)?;
     sandbox(dir)?;
+    material_packs(dir)?;
     let passed = bridge["status"] == "passed" && training["status"] == "passed";
     Ok(json!({"status":if passed{"passed"}else{"failed"},"commit":source(),"directory":dir}))
 }

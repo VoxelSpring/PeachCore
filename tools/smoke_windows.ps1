@@ -31,6 +31,7 @@ function Test-PeachPreviewWindow([string]$Name, [string[]]$Arguments = @()) {
 
 foreach ($name in 'sprout', 'range') { Test-PeachPreviewWindow $name }
 Test-PeachPreviewWindow -Name 'peach' -Arguments @('play', 'editor/demo.json')
+Test-PeachPreviewWindow -Name 'peach' -Arguments @('play', 'editor/demo.json', '--pack', 'candy')
 $serverLog = Join-Path $env:RUNNER_TEMP 'peach-server.log'
 $server = Start-Process -FilePath (Join-Path $package 'peach-server.exe') -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardOutput $serverLog -ArgumentList '127.0.0.1:0'
 try {
