@@ -1,5 +1,5 @@
 //! Portable static geometry and point lights embedded in scene documents.
-use crate::scene::{PALETTE, Scene};
+use crate::scene::{MAX_HEIGHT, MAX_OBJECT_BYTES, PALETTE, Scene};
 use glam::{Quat, Vec3};
 use peach_client::{Mesh, MeshPart, PointLight, Result};
 use peach_core::character::Collider;
@@ -49,6 +49,9 @@ impl Scene {
         if self.models.len() > 64 || self.lights.len() > 4 {
             return Err("scene supports at most 64 models and 4 point lights".into());
         }
+        if serde_json::to_vec(&(&self.models, &self.lights))?.len() > MAX_OBJECT_BYTES {
+            return Err("scene models and lights exceed 8 MiB".into());
+        }
         let mut ids = HashSet::new();
         let mut result = Objects {
             parts: Vec::new(),
@@ -59,7 +62,11 @@ impl Scene {
             p.is_finite()
                 && p.cmpge(Vec3::splat(-0.0001)).all()
                 && p.cmple(
-                    Vec3::new(self.size[0] as f32, 64., self.size[1] as f32) + Vec3::splat(0.0001),
+                    Vec3::new(
+                        self.size[0] as f32,
+                        MAX_HEIGHT as f32,
+                        self.size[1] as f32,
+                    ) + Vec3::splat(0.0001),
                 )
                 .all()
         };

@@ -2,7 +2,7 @@
 use crate::{preview::Preview, scene::Scene, source};
 use peach_client::{Game, Hud, Offscreen, Result};
 use serde_json::{Value, json};
-use std::{path::Path, time::Instant};
+use std::{path::Path, time::{Duration, Instant}};
 
 fn percentile(samples: &[f64], fraction: f64) -> f64 {
     samples[((samples.len() as f64 * fraction).ceil() as usize - 1).min(samples.len() - 1)]
@@ -21,10 +21,17 @@ pub fn run(path: &Path, frames: usize) -> Result<Value> {
             .find(|cell| scene.editable(*cell) && !scene.blocks.iter().any(|b| b.cell == *cell))
     });
     let mut game = Preview::new(scene, peach_save::SaveStore::new(std::env::temp_dir()))?;
+    let deadline = Instant::now()+Duration::from_secs(30);
+    while !game.terrain_settled() {
+        game.prepare_terrain();
+        if Instant::now() >= deadline { return Err("scene mesh warmup timed out".into()); }
+        std::thread::sleep(Duration::from_millis(1));
+    }
     let mut gpu = Offscreen::new(&game, 1280, 720)?;
     let hud = Hud::default();
     for _ in 0..8 {
         gpu.frame(&game, game.camera(), &hud)?;
+        game.prepare_terrain();
     }
     let before = game.stats();
     let mut wall = Vec::new();
@@ -32,6 +39,7 @@ pub fn run(path: &Path, frames: usize) -> Result<Value> {
     let mut edits = 0;
     for frame in 0..frames {
         let start = Instant::now();
+        game.prepare_terrain();
         if frame % 8 == 0
             && let Some(cell) = candidate
             && game.edit(glam::IVec3::from_array(cell), (edits % 2 == 0) != occupied)
@@ -59,5 +67,6 @@ pub fn run(path: &Path, frames: usize) -> Result<Value> {
         "edits":edits,"rebuilt_chunks":preview.rebuilt_chunks-before.rebuilt_chunks,
         "rebuild_ms":preview.rebuild_ms-before.rebuild_ms,"static_uploads":stats.static_uploads,
         "part_uploads":stats.part_uploads,"part_bytes":stats.part_bytes,"resident_parts":stats.part_count
+        ,"resident_terrain_meshes":preview.resident_meshes,"discarded_meshes":preview.discarded_meshes
     }))
 }

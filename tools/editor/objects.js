@@ -4,7 +4,7 @@ const PeachObjects = (() => {
     Object.keys(o).length === names.length && names.every(k => Object.hasOwn(o,k));
   const vector = (v,n=3) => Array.isArray(v) && v.length===n && v.every(Number.isFinite);
   const id = value => typeof value==='string' && /^[A-Za-z0-9_-]{1,64}$/.test(value);
-  const inside = (p,size) => vector(p) && p.every((v,i)=>v>=-0.0001 && v<=[size[0],64,size[1]][i]+0.0001);
+  const inside = (p,size) => vector(p) && p.every((v,i)=>v>=-0.0001 && v<=[size[0],256,size[1]][i]+0.0001);
   function points(model) {
     const c=Math.cos(model.yaw),s=Math.sin(model.yaw);
     return model.vertices.map(([x,y,z])=>[

@@ -5,6 +5,7 @@ pub mod objects;
 pub mod packs;
 pub mod preview;
 pub mod scene;
+pub mod world_benchmark;
 
 pub fn source() -> &'static str {
     option_env!("GITHUB_SHA").unwrap_or("unversioned")

@@ -24,14 +24,29 @@ struct Resident {
 pub struct MeshJob {
     snapshot: VoxelWorld,
     key: IVec3,
-    stamp: Arc<()>,
+    stamp: Option<Arc<()>>,
 }
 
 impl MeshJob {
     pub fn build(self) -> ChunkMesh {
         let mut mesh = self.snapshot.mesh_chunk(self.key);
-        mesh.stamp = Some(self.stamp);
+        mesh.stamp = self.stamp;
         mesh
+    }
+}
+
+impl VoxelWorld {
+    /// A bounded center-and-six-neighbors snapshot for background meshing.
+    /// Hosts must reject results whose source world has changed since capture.
+    pub fn mesh_job(&self, key: IVec3) -> MeshJob {
+        let mut snapshot = Self::default();
+        for offset in std::iter::once(IVec3::ZERO).chain(NEIGHBORS) {
+            let id = (key + offset).to_array();
+            if let Some(chunk) = self.chunks.get(&id) {
+                snapshot.chunks.insert(id, chunk.clone());
+            }
+        }
+        MeshJob { snapshot, key, stamp: None }
     }
 }
 
@@ -65,6 +80,10 @@ impl VoxelStream {
 
     pub fn resident_count(&self) -> usize {
         self.resident.len()
+    }
+
+    pub(super) fn snapshot_chunk(&self, key: IVec3) -> Option<Chunk> {
+        self.world.chunks.get(&key.to_array()).cloned()
     }
 
     fn path(&self, key: IVec3) -> PathBuf {
@@ -142,18 +161,9 @@ impl VoxelStream {
 
     pub fn mesh_job(&self, key: IVec3) -> Option<MeshJob> {
         let page = self.resident.get(&key.to_array())?;
-        let mut snapshot = VoxelWorld::default();
-        for offset in std::iter::once(IVec3::ZERO).chain(NEIGHBORS) {
-            let id = (key + offset).to_array();
-            if let Some(chunk) = self.world.chunks.get(&id) {
-                snapshot.chunks.insert(id, chunk.clone());
-            }
-        }
-        Some(MeshJob {
-            snapshot,
-            key,
-            stamp: page.stamp.clone(),
-        })
+        let mut job = self.world.mesh_job(key);
+        job.stamp = Some(page.stamp.clone());
+        Some(job)
     }
 
     /// Check immediately before publishing or uploading an asynchronously built mesh.

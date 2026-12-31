@@ -1,5 +1,5 @@
 'use strict';
-const {Level, schema, cell, pick, materials, demo} = PeachScene;
+const {Level, schema, cell, pick, materials, demo, limits} = PeachScene;
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), ctx = canvas.getContext('2d');
 const palette = [
@@ -48,10 +48,9 @@ function update() {
   $('blocks').textContent = level.blocks.size;
   $('origin').textContent = level.spawn.join(', ') + ' +Z';
   $('layer').textContent = 'Y = ' + layer;
-  $('up').disabled = layer === 15;
+  $('up').disabled = layer === limits.height - 1;
   $('down').disabled = layer === 0;
-  let count = 0;
-  for (const id of level.blocks.keys()) if (cell(id)[1] === layer) count++;
+  const count = level.layerCounts[layer];
   $('count').textContent = count + ' 块';
   const block = selected && level.at(...selected);
   $('selection').textContent = selected ? coord(selected) + '  ·  ' + materials[block] : '点选方块或空地';
@@ -71,7 +70,7 @@ function setTool(next) {
   update();
 }
 function setLayer(y) {
-  if (y < 0 || y > 15) return;
+  if (y < 0 || y >= limits.height) return;
   layer = y;
   if (selected) selected[1] = y;
   hover = null;
@@ -94,10 +93,7 @@ function fit() {
   const cx = (width + left - right) / 2, cy = (height + top - bottom) / 2;
   scale = 1;
   let min = 0;
-  if (iso) for (const id of level.blocks.keys()) {
-    const [x,y,z] = cell(id);
-    min = Math.min(min, (x + z) / 2 - y - 1);
-  }
+  if (iso) for (let y=limits.height-1;y>=0;y--) if(level.layerCounts[y]) { min=-y-1; break; }
   const span = iso ? [(w+d), (w+d)/2 + .4 - min] : [w,d];
   base = Math.min(120, (width-left-right)/span[0], (height-top-bottom)/span[1]);
   ox = cx - (iso ? (w-d)/2 : w/2) * base;
@@ -254,8 +250,25 @@ function draw() {
   ctx.clearRect(0,0,width,height);
   ctx.lineJoin = 'round';
   const [w,d] = level.size;
-  for (let x = 0; x < w; x++) for (let z = 0; z < d; z++) cube(x,z,0,0,s);
-  const voxels = Array.from(level.blocks.keys(), cell);
+  poly([[0,0],[w,0],[w,d],[0,d]].map(([x,z])=>at(x,0,z,s)),palette[0][0],palette[0][2]);
+  const bounds = planeBounds(s,0), expanded=iso?planeBounds(s,limits.height):bounds;
+  const visibleBounds=[Math.min(bounds[0],expanded[0]),Math.min(bounds[1],expanded[1]),Math.max(bounds[2],expanded[2]),Math.max(bounds[3],expanded[3])];
+  if($('grid').checked) {
+    const step=Math.max(1,2**Math.ceil(Math.log2(8/s)));
+    ctx.beginPath(); ctx.strokeStyle='#112d2f38'; ctx.lineWidth=1;
+    const line=(a,b)=>{ctx.moveTo(...at(a[0],0,a[1],s));ctx.lineTo(...at(b[0],0,b[1],s));};
+    for(let x=Math.max(0,Math.ceil(bounds[0]/step)*step);x<=Math.min(w,bounds[2]);x+=step) line([x,0],[x,d]);
+    for(let z=Math.max(0,Math.ceil(bounds[1]/step)*step);z<=Math.min(d,bounds[3]);z+=step) line([0,z],[w,z]);
+    ctx.stroke();
+  }
+  if(!iso) cube(level.spawn[0],level.spawn[1],0,0,s);
+  const visible=level.visible(visibleBounds,point=>{
+    if(!iso && point[1]!==layer && level.at(point[0],layer,point[2])) return false;
+    const [a,b]=at(point[0],iso?point[1]+1:0,point[2],s);
+    return a+s>=0&&a-s<=width&&b+2*s>=0&&b<=height;
+  });
+  const voxels = visible.cells;
+  $('hint').textContent=visible.truncated?'当前视图已达显示预算；放大或平移查看局部，导出保留全部方块':hints[tool];
   if (iso) {
     voxels.sort(([x,y,z],[i,j,k]) => (x+z)-(i+k) || y-j);
     // Soft contact on the ground plane. Never darken the next column's top.
@@ -283,6 +296,14 @@ function draw() {
     poly(face,'#fff3',point === selected ? '#ff9f75' : '#fff8e9',2.5);
   }
   axes();
+}
+function planeBounds(s,y) {
+  const points=[[0,0],[width,0],[width,height],[0,height]].map(([sx,sy])=>{
+    const a=(sx-ox)/s,b=(sy-oy)/s;
+    return iso?[b+a/2+y,b-a/2+y]:[a,b];
+  });
+  return [Math.floor(Math.min(...points.map(p=>p[0])))-2,Math.floor(Math.min(...points.map(p=>p[1])))-2,
+    Math.ceil(Math.max(...points.map(p=>p[0])))+2,Math.ceil(Math.max(...points.map(p=>p[1])))+2];
 }
 function target(sx,sy) {
   const x = (sx-ox)/(base*scale), z = (sy-oy)/(base*scale);
@@ -407,7 +428,7 @@ $('file').onchange = async e => {
   if (!file) return;
   e.target.value = '';
   try {
-    if (file.size > 4194304) throw Error('文件超过 4 MiB');
+    if (file.size > limits.bytes) throw Error('文件超过 64 MiB');
     load(JSON.parse(await file.text()),file.name.replace(/.json$/i,''));
   } catch (err) { notice('无法导入 · ' + (err instanceof SyntaxError ? 'JSON 语法错误' : err.message)); }
 };

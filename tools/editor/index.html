@@ -51,7 +51,7 @@
           <label>名称 <input name="id" required maxlength="64" pattern="[A-Za-z0-9_-]+" title="字母、数字、短横线或下划线"></label>
           <div class="coordinates">
             <label>X <input name="x" type="number" required step="0.01" min="0"></label>
-            <label>Y <input name="y" type="number" required step="0.01" min="0" max="64"></label>
+            <label>Y <input name="y" type="number" required step="0.01" min="0" max="256"></label>
             <label>Z <input name="z" type="number" required step="0.01" min="0"></label>
           </div>
           <label>颜色 <input name="color" type="color" value="#e0b080"></label>
@@ -100,8 +100,8 @@
   <dialog id="create">
     <form id="dimensions">
       <h2>新建关卡</h2><p>设置地面尺寸，每格边长 1 米。</p>
-      <label>宽度 X <input name="width" type="number" required min="1" max="128" value="18"></label>
-      <label>深度 Z <input name="depth" type="number" required min="1" max="128" value="14"></label>
+      <label>宽度 X <input name="width" type="number" required min="1" max="4096" value="18"></label>
+      <label>深度 Z <input name="depth" type="number" required min="1" max="4096" value="14"></label>
       <div class="row"><button type="button" id="demo">打开示例</button><button type="button" id="cancel">取消</button><button class="primary">创建</button></div>
     </form>
   </dialog>

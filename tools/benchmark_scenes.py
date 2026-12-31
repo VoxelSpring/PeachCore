@@ -8,9 +8,10 @@ def main():
     root = Path('artifacts')
     root.mkdir(exist_ok=True)
     reports=[]
-    for size,count in [(16,256),(64,4096),(128,16384)]:
-        blocks=[{'cell':[x,0,z],'block':1} for x in range(size) for z in range(size) if (x,z)!=(0,0)]
-        blocks.append({'cell':[1,1,0],'block':1})
+    for size,height in [(16,1),(64,1),(128,1),(256,1),(256,16)]:
+        count=size*size*height
+        blocks=[{'cell':[x,y,z],'block':1} for x in range(size) for z in range(size) if (x,z)!=(0,0) for y in range(height)]
+        blocks.extend({'cell':[1,height+y,0],'block':1} for y in range(height))
         assert len(blocks)==count
         scene={'schema':'peach.scene/1','size':[size,size],'spawn':[0,0],'blocks':blocks}
         path=root/f'benchmark-{count}-scene.json'
@@ -20,6 +21,7 @@ def main():
         assert report['static_uploads']==1 and report['edits']==4, report
         assert report['rebuilt_chunks']<=report['edits']*4, report
         assert report['wall_ms_p95']>=report['wall_ms_p50']>0
+        assert report['resident_terrain_meshes']<=96
         reports.append(report)
         print(f"{count} blocks: p50={report['wall_ms_p50']:.2f} ms, p95={report['wall_ms_p95']:.2f} ms, edits={report['edits']}, chunks rebuilt={report['rebuilt_chunks']}")
     (root/'benchmarks.json').write_text(json.dumps(reports,indent=2),encoding='utf-8')

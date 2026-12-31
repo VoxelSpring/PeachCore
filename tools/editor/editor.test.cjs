@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {Level, demo, schema, pick, key, cell} = require('./scene.js');
+const {Level, demo, schema, pick, key, cell, limits} = require('./scene.js');
 const fixture = require('./demo.json');
 const packs = require('./packs.js');
 const objects = require('./objects.js');
@@ -48,32 +48,42 @@ test('reject malformed schemas, dimensions, coordinates, palette and collisions'
   const b = {cell:[2,1,4], block:3};
   for (const patch of [
     {schema:'peach.scene/2'}, {extra:1}, {spawn:[0,5]}, {spawn:[1]}, {spawn:[-1,0]},
-    {size:[0,1]}, {size:[1,129]}, {size:[1,1.5]}, {size:[1,2,3]}, {blocks:{}},
+    {size:[0,1]}, {size:[1,4097]}, {size:[1,1.5]}, {size:[1,2,3]}, {blocks:{}},
     {blocks:[b,b]}, {blocks:[{...b, extra:42}]}, {blocks:[null]},
     ...[0,7,2.5,'1'].map(block => ({blocks:[{...b,block}]})),
-    ...[[0,15,0],[1,16,0],[3,0,5],[4,0,4],[3,-1,3],[0,1,2,3]].map(cell => ({blocks:[{...b,cell}]}))
+    ...[[0,255,0],[1,256,0],[3,0,5],[4,0,4],[3,-1,3],[0,1,2,3]].map(cell => ({blocks:[{...b,cell}]}))
   ]) assert.throws(() => new Level({...empty(),...patch}));
 });
 
 test('full map bounds and block limit are enforced during editing and import', () => {
-  const map = new Level({...empty(),size:[128,128]});
-  for (let i = 1; i <= 16384; i++) {
-    const xyz = [i%128,Math.floor((i-1)/128)%16,Math.floor((i-1)/2048)];
-    // Keep the spawn column empty even where the top and bottom layers coincide.
-    xyz[2]++;
-    assert.deepEqual(cell(key(...xyz)),xyz);
-    map.paint(...xyz,1);
-  }
-  assert.equal(map.blocks.size,16384);
-  assert.throws(() => map.paint(127,15,127,1));
-  map.paint(1,0,1,2);
-  assert.equal(map.at(1,0,1),2);
-  map.paint(1,0,1,0);
-  map.paint(127,15,127,6);
-  const data = map.document();
-  assert.equal(new Level(data).at(127,15,127),6);
-  data.blocks.push({cell:[2,1,120],block:1});
-  assert.throws(() => new Level(data));
+  const doc={...empty(),size:[4096,4096],blocks:Array.from({length:limits.blocks},(_,i)=>({cell:[i%128+1,Math.floor(i/16384),Math.floor(i/128)%128],block:1}))};
+  const map = new Level(doc);
+  assert.equal(map.blocks.size,limits.blocks);
+  assert.equal(map.layerCounts[0],16384);
+  assert.throws(() => map.paint(4095,255,4095,1));
+  map.paint(1,0,1,2); assert.equal(map.at(1,0,1),2);
+  map.paint(1,0,1,0); map.paint(4095,255,4095,6);
+  assert.equal(map.at(4095,255,4095),6);
+  assert.equal(map.layerCounts[255],1);
+  assert.deepEqual(cell(key(4095,255,4095)),[4095,255,4095]);
+  assert.ok(key(4095,255,4095)>2**31);
+  const visible=map.visible([0,0,4096,4096],()=>true,100);
+  assert.equal(visible.cells.length,100); assert.equal(visible.truncated,true);
+  assert.deepEqual(map.visible([4094,4094,4096,4096]).cells,[[4095,255,4095]]);
+  assert.throws(() => new Level({...empty(),blocks:Array(limits.blocks+1).fill({cell:[1,0,1],block:1})}));
+});
+
+test('sparse scene chunk budget bounds memory and stays coherent through undo', () => {
+  const blocks=Array.from({length:limits.chunks},(_,i)=>({cell:[i%256*16,0,Math.floor(i/256)*16],block:1}));
+  const map=new Level({schema,size:[4096,4096],spawn:[4095,4095],blocks});
+  assert.equal(map.chunkCounts.size,limits.chunks);
+  assert.throws(()=>map.paint(0,16,0,1));
+  assert.equal(map.pending,undefined);
+  assert.throws(()=>new Level({schema,size:[4096,4096],spawn:[4095,4095],blocks:[...blocks,{cell:[0,16,0],block:1}]}));
+  map.paint(0,0,0,0); map.paint(0,16,0,2); map.commit();
+  map.travel(false); assert.equal(map.at(0,0,0),1); assert.equal(map.at(0,16,0),0);
+  map.travel(true); assert.equal(map.at(0,16,0),2); assert.equal(map.chunkCounts.size,limits.chunks);
+  assert.equal(map.layerCounts[0],limits.chunks-1); assert.equal(map.layerCounts[16],1);
 });
 
 test('one stroke, spawn relocation, no-ops and branched redo', () => {
@@ -186,6 +196,19 @@ test('native engine accepts editor exports and rejects invalid documents', {skip
     assert.equal(JSON.parse(info.stdout).schema,'peach.editor/1');
     assert.equal(JSON.parse(info.stdout).default_render_fps,120);
     assert.deepEqual(JSON.parse(info.stdout).render_fps,[60,120]);
+    assert.equal(JSON.parse(info.stdout).scene_limits.blocks,limits.blocks);
+    assert.equal(JSON.parse(info.stdout).scene_limits.bytes,limits.bytes);
+    assert.equal(JSON.parse(info.stdout).paged_world.total_block_limit,null);
+    const largeFile=path.join(dir,'large.json');
+    const large={schema,size:[4096,4096],spawn:[0,0],blocks:Array.from({length:65536},(_,i)=>({cell:[i%128+1,Math.floor(i/16384),Math.floor(i/128)%128],block:1}))};
+    large.blocks.push({cell:[4095,255,4095],block:6});
+    fs.writeFileSync(largeFile,JSON.stringify(new Level(large).document()));
+    const largeReport=run(['check',largeFile]);
+    assert.equal(largeReport.status,0,largeReport.stderr);
+    assert.equal(JSON.parse(largeReport.stdout).blocks,65537);
+    large.blocks[0].cell=[4095,256,4095];
+    fs.writeFileSync(largeFile,JSON.stringify(large));
+    assert.equal(run(['check',largeFile]).status,2);
     const extended=path.join(dir,'objects.json');
     fs.writeFileSync(extended,JSON.stringify(new Level(objectFixture).document()));
     const checkedObjects=run(['check',extended]);

@@ -71,10 +71,17 @@ function bindObjectEditor() {
   };
 }
 function modelTriangles(s) {
-  return level.models.flatMap(m=>{
+  const result=[];
+  for(const m of level.models) {
     const vertices=PeachObjects.points(m);
-    return m.triangles.map(t=>({model:m,points:t.map(i=>vertices[i]),depth:t.reduce((v,i)=>v+vertices[i][0]+vertices[i][2],0)/3}));
-  });
+    for(const t of m.triangles) {
+      if(result.length>=12000) return result;
+      const points=t.map(i=>vertices[i]), projected=points.map(([x,y,z])=>at(x,iso?y:0,z,s));
+      if(projected.every(([x])=>x<0)||projected.every(([x])=>x>width)||projected.every(([,y])=>y<0)||projected.every(([,y])=>y>height)) continue;
+      result.push({model:m,points,depth:t.reduce((v,i)=>v+vertices[i][0]+vertices[i][2],0)/3});
+    }
+  }
+  return result;
 }
 function drawModel(triangle,s) {
   const points=triangle.points.map(([x,y,z])=>at(x,iso?y:0,z,s));
