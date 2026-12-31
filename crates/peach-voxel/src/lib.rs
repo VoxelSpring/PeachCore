@@ -1,7 +1,7 @@
 //! Finite sparse voxel storage with atomic versioned edits and meter-based picking.
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use glam::{IVec3, Vec3};
 use peach_core::{Hit, Ray};
@@ -22,7 +22,7 @@ const CHUNK_VOLUME: usize = 4096;
 
 #[derive(Debug, Clone)]
 struct Chunk {
-    blocks: Box<[u16; CHUNK_VOLUME]>,
+    blocks: Arc<[u16; CHUNK_VOLUME]>,
     occupied: usize,
 }
 
@@ -128,7 +128,7 @@ impl VoxelWorld {
             return false;
         }
         let chunk = self.chunks.entry(key).or_insert_with(|| Chunk {
-            blocks: Box::new([0; CHUNK_VOLUME]),
+            blocks: Arc::new([0; CHUNK_VOLUME]),
             occupied: 0,
         });
         if chunk.blocks[index] == 0 {
@@ -136,7 +136,7 @@ impl VoxelWorld {
         } else if block == 0 {
             chunk.occupied -= 1;
         }
-        chunk.blocks[index] = block;
+        Arc::make_mut(&mut chunk.blocks)[index] = block;
         if chunk.occupied == 0 {
             self.chunks.remove(&key);
         }

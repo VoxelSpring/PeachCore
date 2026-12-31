@@ -122,7 +122,7 @@ impl VoxelStream {
                     *block = generate(key * CHUNK_SIZE + local(i));
                     occupied += usize::from(*block != 0);
                 }
-                Chunk { blocks, occupied }
+                Chunk { blocks: blocks.into(), occupied }
             }
             Err(e) => return Err(e),
         };

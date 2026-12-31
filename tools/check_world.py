@@ -33,6 +33,18 @@ def main():
         assert report['total_ms'] > 0 and report['settle_ms_p95'] >= 0
         revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
         assert report['commit'] == revision
+        meshing = json.loads((artifacts / 'voxel-meshing.json').read_text(encoding='utf-8'))
+        assert meshing['schema'] == 'peach.voxel-meshing/1' and meshing['commit'] == revision
+        assert meshing['faces_identical'] and len(meshing['cases']) == 4
+        assert meshing['mode'] == 'paired-cpu-reference'
+        for case in meshing['cases']:
+            assert case['reference_ms'] > 0 and case['optimized_ms'] > 0
+            print(f"Meshing {case['name']}: {case['reference_ms']:.3f} -> "
+                  f"{case['optimized_ms']:.3f} ms ({case['speedup']:.2f}x), {meshing['profile']} profile")
+        streaming = json.loads((artifacts / 'voxel-streaming.json').read_text(encoding='utf-8'))
+        assert streaming['schema'] == 'peach.voxel-streaming/1' and streaming['commit'] == revision
+        assert streaming['window_chunks'] == 25 and streaming['rebuilt_chunks'] == 15
+        assert streaming['reused_chunks'] == 10 and streaming['churn_edits_verified'] == 32
         (artifacts / 'world-verification.json').write_text(
             json.dumps(report, indent=2) + '\n', encoding='utf-8',
         )

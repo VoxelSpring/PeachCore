@@ -1,5 +1,25 @@
 use super::*;
 
+#[test]
+fn cloned_worlds_and_mesh_jobs_share_cells_until_an_edit() {
+    let mut world = VoxelWorld::default();
+    world.set(IVec3::ZERO, 1);
+    world.set(IVec3::X * CHUNK_SIZE, 2);
+    let snapshot = world.clone();
+    let bytes = snapshot.to_bytes();
+    assert!(Arc::ptr_eq(&world.chunks[&[0, 0, 0]].blocks, &snapshot.chunks[&[0, 0, 0]].blocks));
+    let references = Arc::strong_count(&world.chunks[&[0, 0, 0]].blocks);
+    let job = world.mesh_job(IVec3::ZERO);
+    assert_eq!(Arc::strong_count(&world.chunks[&[0, 0, 0]].blocks), references + 1);
+    world.set(IVec3::ZERO, 3);
+    assert!(!Arc::ptr_eq(&world.chunks[&[0, 0, 0]].blocks, &snapshot.chunks[&[0, 0, 0]].blocks));
+    assert!(Arc::ptr_eq(&world.chunks[&[1, 0, 0]].blocks, &snapshot.chunks[&[1, 0, 0]].blocks));
+    assert_eq!(snapshot.get(IVec3::ZERO), 1);
+    assert_eq!(snapshot.to_bytes(), bytes);
+    assert!(job.build().faces.iter().all(|face| face.block == 1));
+    assert!(world.mesh_chunk(IVec3::ZERO).faces.iter().all(|face| face.block == 3));
+}
+
 fn ray(origin: Vec3, direction: Vec3, limit: f32) -> Ray {
     Ray::new(origin, direction, limit).expect("valid test ray")
 }

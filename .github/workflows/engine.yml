@@ -73,10 +73,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Clippy
-        if: matrix.task == 'windows-checks'
+        if: ${{ !cancelled() && matrix.task == 'windows-checks' }}
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Test engine and native editor preview
         if: matrix.task == 'windows-tests'
+        env:
+          PEACH_PERFORMANCE_DIR: ${{ github.workspace }}/artifacts
         run: cargo test --locked --workspace
       - name: Validate editor exports with the real engine
         if: matrix.task == 'windows-tests'

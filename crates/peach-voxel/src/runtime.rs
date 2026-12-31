@@ -98,6 +98,7 @@ struct Interest {
     epoch: u64,
     keys: BTreeSet<[i32; 3]>,
     required: BTreeMap<[i32; 3], u64>,
+    refresh: BTreeSet<[i32; 3]>,
 }
 
 #[derive(Clone, Copy)]
@@ -244,11 +245,21 @@ impl VoxelRuntime {
             .epoch
             .checked_add(1)
             .ok_or_else(|| io::Error::other("interest epoch exhausted"))?;
-        let required = desired.iter().map(|&key| (key, state.sequence)).collect();
+        let required = desired.iter().map(|&key| {
+            (key, state.interest.required.get(&key).copied().unwrap_or(state.sequence))
+        }).collect();
+        // Preserve work whose publication is cancelled by this replacement,
+        // including replacements the worker has not observed yet. Published
+        // overlapping chunks otherwise remain valid until a neighbor changes.
+        let mut refresh = state.interest.refresh.clone();
+        refresh.extend(state.updates.keys().copied());
+        refresh.extend(desired.difference(&self.visible).copied());
+        refresh.retain(|key| desired.contains(key));
         state.interest = Interest {
             epoch,
             keys: desired.clone(),
             required,
+            refresh,
         };
         state.stats.discarded_meshes += state.updates.len() as u64;
         state.updates.clear();

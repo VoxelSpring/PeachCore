@@ -133,7 +133,9 @@ pub(super) fn run(root: PathBuf, mut generate: impl FnMut(IVec3) -> u16, shared:
         }
         if interest.epoch != state.interest.epoch {
             interest = state.interest.clone();
-            dirty = interest.keys.intersection(&resident).copied().collect();
+            state.interest.refresh.clear();
+            dirty.retain(|key| interest.keys.contains(key));
+            dirty.extend(interest.refresh.intersection(&resident).copied());
             state.stats.idle = false;
         }
         if let Some(&key) = resident.difference(&interest.keys).next() {
@@ -207,6 +209,9 @@ pub(super) fn run(root: PathBuf, mut generate: impl FnMut(IVec3) -> u16, shared:
                         state.stats.pending_meshes_peak.max(state.updates.len());
                 } else {
                     state.stats.discarded_meshes += 1;
+                    // A newer interest set may still need this cancelled
+                    // in-flight result, even when its old snapshot was visible.
+                    if state.interest.keys.contains(&key) { dirty.insert(key); }
                 }
             }
             continue;

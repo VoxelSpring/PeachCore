@@ -30,9 +30,9 @@ pub(super) const NEIGHBORS: [IVec3; 6] = [
 pub(super) fn local(index: usize) -> IVec3 {
     let i = index as i32;
     IVec3::new(
-        i % CHUNK_SIZE,
-        i / CHUNK_SIZE % CHUNK_SIZE,
-        i / (CHUNK_SIZE * CHUNK_SIZE),
+        i & 15,
+        (i >> 4) & 15,
+        i >> 8,
     )
 }
 
@@ -66,23 +66,27 @@ impl VoxelWorld {
         let Some(chunk) = self.chunks.get(&key.to_array()) else {
             return mesh;
         };
+        // Resolve the six adjacent chunks once. Interior neighbors use direct
+        // linear offsets; only border cells sample these cached references.
+        let neighbors = NEIGHBORS.map(|normal| self.chunks.get(&(key + normal).to_array()));
         for (i, &block) in chunk.blocks.iter().enumerate() {
             if block == 0 {
                 continue;
             }
-            let cell = local(i);
-            for normal in NEIGHBORS {
-                // Compute the neighbor in chunk coordinates. Global cell + 1
-                // would overflow for a cell at i32::MAX.
-                let adjacent = (cell + normal).to_array();
-                let delta = IVec3::from_array(adjacent.map(|a| a.div_euclid(CHUNK_SIZE)));
-                let neighbor = if delta == IVec3::ZERO {
-                    Some(chunk)
-                } else {
-                    self.chunks.get(&(key + delta).to_array())
-                };
-                let [x, y, z] = adjacent.map(|a| a.rem_euclid(CHUNK_SIZE) as usize);
-                if neighbor.is_some_and(|n| n.blocks[x + y * 16 + z * 256] != 0) {
+            let x = i & 15;
+            let y = (i >> 4) & 15;
+            let z = i >> 8;
+            let adjacent = [
+                if x < 15 { chunk.blocks[i + 1] } else { neighbors[0].map_or(0, |n| n.blocks[i - 15]) },
+                if x > 0 { chunk.blocks[i - 1] } else { neighbors[1].map_or(0, |n| n.blocks[i + 15]) },
+                if y < 15 { chunk.blocks[i + 16] } else { neighbors[2].map_or(0, |n| n.blocks[i - 240]) },
+                if y > 0 { chunk.blocks[i - 16] } else { neighbors[3].map_or(0, |n| n.blocks[i + 240]) },
+                if z < 15 { chunk.blocks[i + 256] } else { neighbors[4].map_or(0, |n| n.blocks[i - 3840]) },
+                if z > 0 { chunk.blocks[i - 256] } else { neighbors[5].map_or(0, |n| n.blocks[i + 3840]) },
+            ];
+            let cell = IVec3::new(x as i32, y as i32, z as i32);
+            for (normal, neighbor) in NEIGHBORS.into_iter().zip(adjacent) {
+                if neighbor != 0 {
                     continue;
                 }
                 let n = normal.as_vec3();
@@ -99,3 +103,6 @@ impl VoxelWorld {
         mesh
     }
 }
+
+#[cfg(test)]
+mod tests;

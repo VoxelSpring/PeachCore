@@ -37,6 +37,43 @@ fn config() -> RuntimeConfig {
     }
 }
 
+fn window(left: i32) -> Vec<IVec3> {
+    (0..5).flat_map(|z| (left..left+5).map(move |x| IVec3::new(x, 0, z))).collect()
+}
+
+#[test]
+fn sliding_interest_reuses_interior_meshes_and_preserves_edits_during_churn() -> io::Result<()> {
+    let root = Scratch::new();
+    let mut runtime = VoxelRuntime::open(&root.0, RuntimeConfig { max_resident: 25, ..config() }, |_| 1)?;
+    runtime.set_interest(window(0))?;
+    settle(&mut runtime, &[]);
+    let before = runtime.stats().built_meshes;
+    runtime.set_interest(window(1))?;
+    let meshes = settle(&mut runtime, &[]);
+    let rebuilt = runtime.stats().built_meshes - before;
+    assert_eq!(rebuilt, 15);
+    assert_eq!(meshes.len(), 15);
+    assert!(!meshes.iter().any(|mesh| mesh.key == IVec3::new(2, 0, 2)));
+    assert_eq!(runtime.get(IVec3::ZERO), None);
+    let cell = IVec3::new(33, 1, 33);
+    for value in 2..34 {
+        let edit = runtime.try_edit(cell, value)?;
+        for left in [0, 1, 0, 1] { runtime.set_interest(window(left))?; }
+        settle(&mut runtime, &[edit]);
+        assert_eq!(runtime.get(cell), Some(value));
+    }
+    close(&mut runtime);
+    if let Some(directory) = std::env::var_os("PEACH_PERFORMANCE_DIR") {
+        let directory = PathBuf::from(directory);
+        fs::create_dir_all(&directory)?;
+        let commit = std::env::var("GITHUB_SHA").unwrap_or_else(|_| "unversioned".into());
+        fs::write(directory.join("voxel-streaming.json"), format!(
+            "{{\"schema\":\"peach.voxel-streaming/1\",\"commit\":\"{commit}\",\"window_chunks\":25,\"rebuilt_chunks\":{rebuilt},\"reused_chunks\":10,\"churn_edits_verified\":32}}\n"
+        ))?;
+    }
+    Ok(())
+}
+
 fn settle(runtime: &mut VoxelRuntime, requests: &[u64]) -> Vec<ChunkMesh> {
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut completed = BTreeSet::new();
