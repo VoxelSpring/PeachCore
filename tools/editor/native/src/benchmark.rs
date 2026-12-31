@@ -34,10 +34,9 @@ pub fn run(path: &Path, frames: usize) -> Result<Value> {
         let start = Instant::now();
         if frame % 8 == 0
             && let Some(cell) = candidate
+            && game.edit(glam::IVec3::from_array(cell), (edits % 2 == 0) != occupied)
         {
-            if game.edit(glam::IVec3::from_array(cell), (edits % 2 == 0) != occupied) {
-                edits += 1;
-            }
+            edits += 1;
         }
         gpu.frame(&game, game.camera(), &hud)?;
         wall.push(start.elapsed().as_secs_f64() * 1000.);

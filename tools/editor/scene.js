@@ -15,6 +15,7 @@ const PeachScene = (() => {
   // A level is always valid. Fail imports before replacing any part of the working document.
   class Level {
     constructor(doc) {
+      if (new TextEncoder().encode(JSON.stringify(doc)).length>4194304) throw Error('场景超过 4 MiB');
       const names = ['schema', 'size', 'spawn', 'blocks'];
       if (doc && Object.hasOwn(doc,'material_pack')) names.push('material_pack');
       for (const field of ['models','lights']) if (doc && Object.hasOwn(doc,field)) names.push(field);
