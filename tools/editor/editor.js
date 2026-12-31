@@ -38,6 +38,7 @@ function load(doc, filename) {
 }
 function coord([x,y,z]) { return 'X ' + x + '  Y ' + y + '  Z ' + z; }
 function update() {
+  updateObjects();
   updatePack();
   $('name').textContent = name + (dirty() ? ' ·' : '');
   $('name').classList.toggle('dirty', dirty());
@@ -263,12 +264,17 @@ function draw() {
       poly(rect(a+s*.2,b+s*.1,s),'#163f3940');
     }
   } else voxels.sort((a,b) => a[1]-b[1]);
+  const triangles=modelTriangles(s).sort((a,b)=>a.depth-b.depth);
+  let triangleIndex=0;
   for (const [x,y,z] of voxels) {
+    while(triangleIndex<triangles.length && triangles[triangleIndex].depth<=x+z) drawModel(triangles[triangleIndex++],s);
     if (!iso && y !== layer && level.at(x,layer,z)) continue;
     ctx.globalAlpha = iso || y === layer ? 1 : .24;
     cube(x,z,y,level.at(x,y,z),s);
   }
   ctx.globalAlpha = 1;
+  while(triangleIndex<triangles.length) drawModel(triangles[triangleIndex++],s);
+  drawLights(s);
   if (iso) flag(s);
   for (const point of [selected,hover]) if (point && (iso || point[1] === layer)) {
     const [x,y,z] = point;
@@ -443,5 +449,6 @@ window.onkeydown = e => {
 window.onkeyup = e => { if (e.key === ' ') space = false; };
 window.onblur = () => { space = false; if (gesture) finish(); };
 window.onbeforeunload = e => { if (dirty()) { e.preventDefault(); e.returnValue = true; } };
+bindObjectEditor();
 load(demo(),'桃溪渡口');
 new ResizeObserver(fit).observe(canvas);

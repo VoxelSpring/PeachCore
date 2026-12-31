@@ -89,6 +89,7 @@ fn read_mapped<T>(device: &Device, buffer: &Buffer, consume: impl FnOnce(&[u8]) 
 /// Reuse a device across captures of the same game. Recreating this value
 /// uploads the current CPU snapshot without advancing simulation or audio.
 pub struct Offscreen {
+    adapter_name: String,
     gpu: Gpu,
     output: Texture,
     buffer: Buffer,
@@ -112,6 +113,7 @@ impl Offscreen {
         let stride = (width * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = staging(&gpu.device, u64::from(stride) * u64::from(height));
         Ok(Self {
+            adapter_name: adapter.get_info().name,
             gpu,
             output,
             buffer,
@@ -121,6 +123,9 @@ impl Offscreen {
 
     pub fn stats(&self) -> RenderStats {
         self.gpu.stats
+    }
+    pub fn adapter_name(&self) -> &str {
+        &self.adapter_name
     }
 
     /// Render the regular game pass to unpadded RGBA8 sRGB pixels.

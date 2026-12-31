@@ -75,7 +75,7 @@ def main():
     PAYLOAD.mkdir(parents=True)
     shutil.copyfile(ROOT / "target/release/peach.exe", PAYLOAD / "peach.exe")
     for name in ("index.html", "editor.css", "editor.js", "scene.js", "packs.js",
-                 "builtin-packs.js", "demo.json", "README.md"):
+                 "objects.js", "object-editor.js", "builtin-packs.js", "demo.json", "objects-demo.json", "README.md"):
         shutil.copyfile(ROOT / "tools/editor" / name, PAYLOAD / name)
     shutil.copytree(ROOT / "assets/material-packs", PAYLOAD / "material-packs")
     shutil.copyfile(ROOT / "LICENSE", PAYLOAD / "LICENSE.txt")

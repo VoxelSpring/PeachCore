@@ -1,6 +1,7 @@
 //! Shared rendering path for windows and headless regression captures.
 mod geometry;
 mod materials;
+mod parts;
 mod passes;
 mod readback;
 
@@ -21,6 +22,9 @@ use wgpu::*;
 /// excluding uniforms and UI.
 #[derive(Default, Debug, Clone, Copy)]
 pub struct RenderStats {
+    pub part_uploads: u64,
+    pub part_bytes: u64,
+    pub part_count: u64,
     pub static_uploads: u64,
     pub static_bytes: u64,
     pub dynamic_uploads: u64,
@@ -113,6 +117,9 @@ pub(crate) fn adapter(instance: &Instance, surface: Option<&Surface<'_>>) -> Res
 }
 
 impl Gpu {
+    pub(crate) fn stats(&self) -> RenderStats {
+        self.stats
+    }
     pub fn new(
         adapter: &Adapter,
         format: TextureFormat,
@@ -125,7 +132,7 @@ impl Gpu {
             ..Default::default()
         }))?;
         let mut stats = RenderStats::default();
-        let geometry = Geometry::new(&device, game, &mut stats)?;
+        let geometry = Geometry::new(&device, &queue, game, &mut stats)?;
         let passes = Passes::new(&device, format);
         let materials = materials::MaterialTiles::new(&device, &passes.color);
         let size = Extent3d {

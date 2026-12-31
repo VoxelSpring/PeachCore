@@ -1,6 +1,7 @@
 // Classic script so the editor also works from file://, without a local server.
 const PeachScene = (() => {
   const packs = typeof module === 'object' ? require('./packs.js') : PeachPacks;
+  const objects = typeof module === 'object' ? require('./objects.js') : PeachObjects;
   const schema = 'peach.scene/1';
   const limit = 16384;
   const materials = ['空格', '青石', '木材', '青草', '黄铜', '水面', '花瓣'];
@@ -16,6 +17,7 @@ const PeachScene = (() => {
     constructor(doc) {
       const names = ['schema', 'size', 'spawn', 'blocks'];
       if (doc && Object.hasOwn(doc,'material_pack')) names.push('material_pack');
+      for (const field of ['models','lights']) if (doc && Object.hasOwn(doc,field)) names.push(field);
       if (!fields(doc, names) || doc.schema !== schema)
         throw Error('需要 peach.scene/1 的 schema、size、spawn 和 blocks 四个字段');
       if (!tuple(doc.size, 2) || !doc.size.every(n => within(n, 1, 128)))
@@ -24,6 +26,7 @@ const PeachScene = (() => {
       if (!tuple(doc.spawn, 2) || !this.contains(doc.spawn[0], 0, doc.spawn[1]))
         throw Error('出生点必须位于地图内的整数格');
       this.spawn = [...doc.spawn];
+      Object.assign(this,objects.validate(doc.models,doc.lights,this.size,this.spawn));
       this.materialPack = packs.validate(doc.material_pack ?? null);
       if (!Array.isArray(doc.blocks) || doc.blocks.length > limit)
         throw Error('blocks 必须为数组，最多容纳 16384 个方块');
@@ -52,11 +55,20 @@ const PeachScene = (() => {
         .map(id => ({cell: cell(id), block: this.blocks.get(id)}));
       const doc = {schema, size: [...this.size], spawn: [...this.spawn], blocks};
       if (this.materialPack) doc.material_pack = packs.validate(this.materialPack);
+      if (this.models.length) doc.models=structuredClone(this.models);
+      if (this.lights.length) doc.lights=structuredClone(this.lights);
       return doc;
     }
     // One brush stroke (including repeated visits) occupies one step of history.
     begin() {
-      this.pending ??= {before: this.revision, from: this.spawn, packFrom: this.materialPack, changes: new Map()};
+      this.pending ??= {before: this.revision, from: this.spawn, packFrom: this.materialPack, modelsFrom:this.models, lightsFrom:this.lights, changes: new Map()};
+    }
+    setObjects(models,lights) {
+      const next=objects.validate(models,lights,this.size,this.spawn);
+      if (JSON.stringify(next)===JSON.stringify({models:this.models,lights:this.lights})) return;
+      const doc={...this.document(),...next};
+      if (new TextEncoder().encode(JSON.stringify(doc)).length>4194304) throw Error('场景超过 4 MiB，请减少模型几何');
+      this.begin(); Object.assign(this,next);
     }
     setMaterialPack(value) {
       const pack = packs.validate(value);
@@ -84,6 +96,7 @@ const PeachScene = (() => {
     moveSpawn(x, z) {
       if (!this.contains(x, 0, z)) throw Error('出生点超出地图');
       for (let y = 0; y < 16; y++) if (this.at(x, y, z)) throw Error('出生点所在列必须全部留空');
+      objects.validate(this.models,this.lights,this.size,[x,z]);
       this.begin();
       this.spawn = [x, z];
     }
@@ -91,10 +104,12 @@ const PeachScene = (() => {
       const step = this.pending;
       this.pending = null;
       if (!step || (!step.changes.size && this.isSpawn(...step.from) &&
-          JSON.stringify(step.packFrom) === JSON.stringify(this.materialPack))) return;
+          JSON.stringify(step.packFrom) === JSON.stringify(this.materialPack) &&
+          JSON.stringify([step.modelsFrom,step.lightsFrom]) === JSON.stringify([this.models,this.lights]))) return;
       step.after = this.revision = ++this.serial;
       step.to = this.spawn;
       step.packTo = this.materialPack;
+      step.modelsTo=this.models; step.lightsTo=this.lights;
       this.undo.push(step);
       if (this.undo.length > 80) this.undo.shift();
       this.redo.length = 0;
@@ -107,6 +122,8 @@ const PeachScene = (() => {
       this.revision = forward ? step.after : step.before;
       this.spawn = forward ? step.to : step.from;
       this.materialPack = forward ? step.packTo : step.packFrom;
+      this.models=forward?step.modelsTo:step.modelsFrom;
+      this.lights=forward?step.lightsTo:step.lightsFrom;
       (forward ? this.undo : this.redo).push(step);
     }
   }

@@ -12,6 +12,8 @@ mod host;
 mod hud;
 pub mod material_pack;
 mod mesh;
+mod part;
+mod performance;
 pub mod ui;
 
 pub use frame::FrameRate;
@@ -20,6 +22,7 @@ pub use host::run;
 pub use hud::Hud;
 pub use material_pack::MaterialPack;
 pub use mesh::{Mesh, Model, Vertex};
+pub use part::MeshPart;
 pub use peach_audio as audio;
 pub use peach_audio::Cue;
 
@@ -105,6 +108,11 @@ pub trait Game {
         false
     }
     fn models(&self) -> &[Model] {
+        &[]
+    }
+    /// Stable keys identify independently uploaded meshes. Replacing or removing
+    /// a part does not require a geometry_revision change.
+    fn mesh_parts(&self) -> &[MeshPart] {
         &[]
     }
     /// Optional sRGB surface tiles. Changing a pack does not rebuild geometry.

@@ -4,6 +4,33 @@ const assert = require('node:assert/strict');
 const {Level, demo, schema, pick, key, cell} = require('./scene.js');
 const fixture = require('./demo.json');
 const packs = require('./packs.js');
+const objects = require('./objects.js');
+const objectFixture = require('./objects-demo.json');
+
+test('models and lights survive export, undo, redo and failed edits', () => {
+  const map=new Level(fixture);
+  map.setObjects(objectFixture.models,objectFixture.lights); map.commit();
+  const expanded=map.document();
+  assert.deepEqual(new Level(expanded).document(),expanded);
+  map.travel(false); assert.deepEqual(map.document(),fixture);
+  map.travel(true); assert.deepEqual(map.document(),expanded);
+  const model=structuredClone(map.models[0]); model.position[0]=-10;
+  assert.throws(()=>map.setObjects([model],map.lights));
+  assert.deepEqual(map.document(),expanded);
+  assert.throws(()=>new Level({...expanded,lights:[...map.lights,...map.lights]}));
+  const broken=structuredClone(expanded); broken.models[0].triangles[0][0]=999999;
+  assert.throws(()=>new Level(broken));
+  assert.throws(()=>new Level({...expanded,models:null}));
+  map.setObjects([],[]); map.commit(); assert.deepEqual(map.document(),fixture);
+});
+
+test('OBJ geometry import normalizes units, supports relative indices and rejects bad meshes', () => {
+  const mesh=objects.fromObj('v 0 0 0\nv 2 0 0\nv 2 2 0\nv 0 2 0\nf -4 -3 -2 -1');
+  assert.equal(mesh.triangles.length,2);
+  assert.deepEqual(mesh.vertices[0],[-.5,0,0]);
+  assert.deepEqual(mesh.vertices[2],[.5,1,0]);
+  for(const text of ['','v 0 0 0\nf 1 2 3','v NaN 1 2','v 0 0 0\nf 0 0 0']) assert.throws(()=>objects.fromObj(text));
+});
 
 const empty = () => ({schema, size:[4,5], spawn:[0,0], blocks:[]});
 
@@ -159,6 +186,15 @@ test('native engine accepts editor exports and rejects invalid documents', {skip
     assert.equal(JSON.parse(info.stdout).schema,'peach.editor/1');
     assert.equal(JSON.parse(info.stdout).default_render_fps,120);
     assert.deepEqual(JSON.parse(info.stdout).render_fps,[60,120]);
+    const extended=path.join(dir,'objects.json');
+    fs.writeFileSync(extended,JSON.stringify(new Level(objectFixture).document()));
+    const checkedObjects=run(['check',extended]);
+    assert.equal(checkedObjects.status,0,checkedObjects.stderr);
+    assert.equal(JSON.parse(checkedObjects.stdout).models,1);
+    assert.equal(JSON.parse(checkedObjects.stdout).lights,1);
+    const malformed=structuredClone(objectFixture); malformed.lights[0].radius=0;
+    fs.writeFileSync(extended,JSON.stringify(malformed));
+    assert.equal(run(['check',extended]).status,2);
     for (const old of ['join','new','bridge','inspect','replay','play']) assert.equal(run([old]).status,2);
     const scene = new Level(fixture);
     const file = path.join(dir,'scene.json');

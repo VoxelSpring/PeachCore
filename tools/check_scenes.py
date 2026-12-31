@@ -125,6 +125,21 @@ def high_refresh():
     return {"render_fps":120, "simulation_hz":60, "intermediate_effect_frame":True}
 
 
+def incremental():
+    before, removed, restored = [report('chunk-'+name)['stats'] for name in ('before','removed','restored')]
+    assert before['part_count']==removed['part_count']==restored['part_count']==3
+    assert removed['part_uploads']-before['part_uploads']==2, 'boundary edit uploaded unrelated chunks'
+    assert restored['part_uploads']-removed['part_uploads']==2
+    assert before['static_uploads']==removed['static_uploads']==restored['static_uploads']==1
+    assert rgba('chunk-before-depth')==rgba('chunk-restored-depth')
+    assert rgba('chunk-before-depth')!=rgba('chunk-removed-depth')
+    assert rgba('chunk-restored')==rgba('chunk-rebuilt'), 'device recreation changed chunk meshes'
+    assert report('objects-light-on')['lights'] and not report('objects-light-off')['lights']
+    assert rgba('objects-light-on')!=rgba('objects-light-off'), 'scene light did not affect the actual model frame'
+    assert rgba('objects-light-on-depth')==rgba('objects-light-off-depth')
+    return {'boundary_uploads':2,'full_scene_uploads':1,'scene_model_and_light':True,'device_recovery':True}
+
+
 def main():
     frames=[]
     for path in sorted(ROOT.glob("*.rgba")):
@@ -148,7 +163,7 @@ def main():
                 if control["id"]=="reticle":
                     assert abs(x+w/2-ui["logical"][0]/2)<=.5
                     assert abs(y+h/2-ui["logical"][1]/2)<=.5
-        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh)]:
+        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh),("incremental",incremental)]:
             outcome[stage]=check()
         outcome.update(status="passed",commit=frames[0]["commit"])
     except Exception as error:

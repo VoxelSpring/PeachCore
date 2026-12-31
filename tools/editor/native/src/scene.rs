@@ -25,6 +25,10 @@ pub struct Scene {
     pub blocks: Vec<Block>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material_pack: Option<MaterialPack>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<crate::objects::SceneModel>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lights: Vec<crate::objects::SceneLight>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -99,7 +103,17 @@ pub fn terrain(world: &VoxelWorld) -> Mesh {
     mesh
 }
 
+pub fn terrain_chunk(world: &VoxelWorld, key: IVec3) -> Mesh {
+    let mut mesh = Mesh::default();
+    for face in world.mesh_chunk(key).faces {
+        let (_, color, material) = PALETTE[face.block as usize - 1];
+        mesh.quad(face.corners, color, material);
+    }
+    mesh
+}
+
 pub fn check(scene: &Scene) -> Result<Value> {
+    let objects = scene.objects()?;
     let world = scene.world()?;
     let mesh = terrain(&world);
     if !mesh.vertices.is_empty() {
@@ -108,6 +122,7 @@ pub fn check(scene: &Scene) -> Result<Value> {
     Ok(
         json!({"status":"passed", "schema":scene.schema,"size":scene.size,"spawn":scene.spawn,
         "blocks":scene.blocks.len(),"chunks":world.chunk_count(),"faces":mesh.indices.len()/6,
+        "models":objects.parts.len(),"lights":objects.lights.len(),
         "material_pack":scene.material_pack.as_ref().map(|p| json!({"id":p.id(),"name":p.name()}))}),
     )
 }

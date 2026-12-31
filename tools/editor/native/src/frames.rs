@@ -70,6 +70,7 @@ impl<'a> Recorder<'a> {
                 "time_s":time,"exposure":1.,"lights":game.lights().iter().map(|l|l.key).collect::<Vec<_>>(),
                 "material_pack":game.material_pack().map(|p|json!({"id":p.id(),"mask":p.mask()})),
                 "layout":layout,"stats":{"frame":stats.frames,"frame_ms":stats.frame_ms,"gpu_ms":stats.gpu_ms,
+                    "part_uploads":stats.part_uploads,"part_bytes":stats.part_bytes,"part_count":stats.part_count,
                     "static_uploads":stats.static_uploads,"static_bytes":stats.static_bytes,
                     "dynamic_uploads":stats.dynamic_uploads,"dynamic_bytes":stats.dynamic_bytes,
                     "glyph_uploads":stats.glyph_uploads,"material_uploads":stats.material_uploads,"material_bytes":stats.material_bytes}
@@ -197,12 +198,41 @@ fn high_refresh(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+fn incremental(dir: &Path) -> Result<()> {
+    let scene = serde_json::from_value(json!({
+        "schema":"peach.scene/1","size":[64,32],"spawn":[14,2],
+        "blocks":[{"cell":[15,0,5],"block":1},{"cell":[16,0,5],"block":1},{"cell":[48,0,5],"block":1}]
+    }))?;
+    let mut game = crate::preview::Preview::new(scene, peach_save::SaveStore::new(dir))?;
+    let mut rec = Recorder::new(dir, &game, 1280)?;
+    rec.take(&game, "chunk-before")?;
+    rec.depth("chunk-before")?;
+    assert!(game.edit(glam::IVec3::new(15, 0, 5), false));
+    rec.take(&game, "chunk-removed")?;
+    rec.depth("chunk-removed")?;
+    assert!(game.edit(glam::IVec3::new(15, 0, 5), true));
+    rec.take(&game, "chunk-restored")?;
+    rec.depth("chunk-restored")?;
+    drop(rec);
+    let mut rec = Recorder::new(dir, &game, 1280)?;
+    rec.take(&game, "chunk-rebuilt")?;
+    let scene = serde_json::from_str(include_str!("../../objects-demo.json"))?;
+    let mut game = crate::preview::Preview::new(scene, peach_save::SaveStore::new(dir))?;
+    let mut rec = Recorder::new(dir, &game, 1280)?;
+    rec.take(&game, "objects-light-on")?;
+    rec.depth("objects-light-on")?;
+    game.disable_lights();
+    rec.take(&game, "objects-light-off")?;
+    rec.depth("objects-light-off")
+}
+
 pub fn capture(dir: &Path) -> Result<Value> {
     fs::create_dir_all(dir)?;
     preview(dir)?;
     material_packs(dir)?;
     interface(dir)?;
     high_refresh(dir)?;
+    incremental(dir)?;
     probe::capture(dir)?;
     Ok(json!({"status":"passed","commit":source(),"directory":dir}))
 }

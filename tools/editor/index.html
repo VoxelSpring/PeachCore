@@ -8,7 +8,9 @@
   <link rel="stylesheet" href="editor.css">
   <script defer src="builtin-packs.js"></script>
   <script defer src="packs.js"></script>
+  <script defer src="objects.js"></script>
   <script defer src="scene.js"></script>
+  <script defer src="object-editor.js"></script>
   <script defer src="editor.js"></script>
 </head>
 <body>
@@ -39,6 +41,35 @@
       <p role="status" id="notice" hidden></p>
     </section>
     <aside>
+      <section class="scene-objects">
+        <h2>模型与灯光 <small id="object-count"></small></h2>
+        <div class="row"><button id="add-model">添加方盒</button><button id="import-model">导入 OBJ</button></div>
+        <input id="model-file" type="file" hidden accept=".obj,text/plain">
+        <button id="add-light">添加点光源</button>
+        <label for="object-list">场景对象</label><select id="object-list" aria-label="场景对象"></select>
+        <form id="object-properties" hidden>
+          <label>名称 <input name="id" required maxlength="64" pattern="[A-Za-z0-9_-]+" title="字母、数字、短横线或下划线"></label>
+          <div class="coordinates">
+            <label>X <input name="x" type="number" required step="0.01" min="0"></label>
+            <label>Y <input name="y" type="number" required step="0.01" min="0" max="64"></label>
+            <label>Z <input name="z" type="number" required step="0.01" min="0"></label>
+          </div>
+          <label>颜色 <input name="color" type="color" value="#e0b080"></label>
+          <div id="model-properties">
+            <label>朝向（度）<input name="yaw" type="number" step="1" min="-360" max="360"></label>
+            <label>缩放 <input name="scale" type="number" step="0.01" min="0.01" max="64"></label>
+            <label>材质 <select name="material"><option value="1">青石</option><option value="2">木材</option><option value="3">青草</option><option value="4">黄铜</option><option value="5">水面</option><option value="6">花瓣</option></select></label>
+            <label class="check"><input name="solid" type="checkbox">启用包围盒碰撞</label>
+            <p id="model-detail"></p>
+          </div>
+          <div id="light-properties">
+            <label>强度 <input name="intensity" type="number" step="0.1" min="0" max="8"></label>
+            <label>半径（米）<input name="radius" type="number" step="0.1" min="0.1" max="64"></label>
+          </div>
+          <div class="row"><button class="primary">应用修改</button><button id="remove-object" type="button">删除对象</button></div>
+        </form>
+        <p>支持撤销重做；最终光照请在原生预览中检查。</p>
+      </section>
       <section class="pack-picker">
         <label for="pack">材质包</label>
         <select id="pack" aria-label="材质包"></select>

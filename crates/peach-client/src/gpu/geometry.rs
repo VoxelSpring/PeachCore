@@ -9,7 +9,7 @@ use wgpu::{util::DeviceExt, *};
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct GeometryVertex {
+pub(super) struct GeometryVertex {
     position_kind: [f32; 4],
     normal: [f32; 3],
     uv: [f32; 2],
@@ -154,6 +154,7 @@ impl DynamicSlots {
 }
 
 pub(super) struct Geometry {
+    parts: super::parts::Parts,
     revision: u64,
     rejected_revision: Option<u64>,
     vertices: Buffer,
@@ -171,7 +172,12 @@ pub(super) struct Geometry {
 }
 
 impl Geometry {
-    pub fn new(device: &Device, game: &impl Game, stats: &mut RenderStats) -> Result<Self> {
+    pub fn new(
+        device: &Device,
+        queue: &Queue,
+        game: &impl Game,
+        stats: &mut RenderStats,
+    ) -> Result<Self> {
         let mut data = Vec::with_capacity(game.scenery().len() + 1);
         data.push(InstanceData {
             center: [0., 0., 0., 4.],
@@ -216,7 +222,10 @@ impl Geometry {
             BufferUsages::VERTEX,
         );
         stats.static_uploads += 1;
+        let mut parts = super::parts::Parts::default();
+        parts.sync(device, queue, game.mesh_parts(), stats)?;
         Ok(Self {
+            parts,
             revision: game.geometry_revision(),
             rejected_revision: None,
             vertices,
@@ -249,7 +258,7 @@ impl Geometry {
         let revision = game.geometry_revision();
         let mut dirty = false;
         if revision != self.revision && self.rejected_revision != Some(revision) {
-            match Self::new(device, game, stats) {
+            match Self::new(device, queue, game, stats) {
                 Ok(replacement) => {
                     *self = replacement;
                     dirty = true;
@@ -269,6 +278,10 @@ impl Geometry {
         }
         if revision != self.revision {
             return false;
+        }
+        match self.parts.sync(device, queue, game.mesh_parts(), stats) {
+            Ok(changed) => dirty |= changed,
+            Err(error) => eprintln!("Rejected mesh parts: {error}"),
         }
         self.next.clear();
         let snapshot = game.models();
@@ -352,7 +365,10 @@ impl Geometry {
         if end > first {
             pass.draw_indexed(0..36, 0, first..end);
         }
+        self.parts.draw(pass);
         if include_overlay && self.overlay_count != 0 {
+            pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
+            pass.set_vertex_buffer(1, self.vertices.slice(..));
             pass.set_vertex_buffer(0, self.overlay.slice(..));
             pass.draw_indexed(0..6, 0, 0..self.overlay_count);
         }

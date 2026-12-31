@@ -37,6 +37,21 @@ pub(super) fn local(index: usize) -> IVec3 {
 }
 
 impl VoxelWorld {
+    /// Iterate occupied cells in one chunk without scanning the rest of the world.
+    pub fn cells_in_chunk(&self, key: IVec3) -> impl Iterator<Item = (IVec3, u16)> + '_ {
+        self.chunks
+            .get(&key.to_array())
+            .into_iter()
+            .flat_map(move |chunk| {
+                chunk
+                    .blocks
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(i, &block)| {
+                        (block != 0).then(|| (key * CHUNK_SIZE + local(i), block))
+                    })
+            })
+    }
     pub fn chunk_keys(&self) -> impl Iterator<Item = IVec3> + '_ {
         self.chunks.keys().copied().map(IVec3::from_array)
     }

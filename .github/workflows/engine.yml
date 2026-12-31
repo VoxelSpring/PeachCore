@@ -90,6 +90,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           ./target/debug/peach.exe capture artifacts
           python tools/check_scenes.py
+          python tools/benchmark_scenes.py
       - name: Preserve engine and editor verification evidence
         if: ${{ !cancelled() && steps.frames.outcome != 'skipped' && matrix.task == 'windows-tests' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

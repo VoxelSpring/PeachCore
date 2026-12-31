@@ -31,6 +31,9 @@ use input::{Pointer, Source};
 use settings::Settings;
 
 struct Display {
+    performance: crate::performance::Performance,
+    show_performance: bool,
+    gpu_started: Instant,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     gpu: Gpu,
@@ -70,6 +73,9 @@ impl Display {
             surface.configure(&gpu.device, &config);
         }
         Ok(Self {
+            performance: crate::performance::Performance::default(),
+            show_performance: false,
+            gpu_started: Instant::now(),
             surface,
             config,
             gpu,
@@ -107,6 +113,20 @@ impl Display {
         );
         self.window.pre_present_notify();
         self.gpu.queue.present(frame);
+        if let Some((fps, p95)) = self.performance.presented(self.gpu_started.elapsed())
+            && self.show_performance
+        {
+            let stats = self.gpu.stats();
+            self.window.set_title(&format!(
+                "{} | {:.0} FPS | p95 {:.2} ms | chunks {} | uploads {} ({:.1} KiB)",
+                game.title(),
+                fps,
+                p95,
+                stats.part_count,
+                stats.part_uploads,
+                stats.part_bytes as f64 / 1024.
+            ));
+        }
         if self.first_frame {
             self.first_frame = false;
             eprintln!(

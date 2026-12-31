@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use peach_client::Result;
-use peach_editor::{frames, packs, preview, scene, source};
+use peach_editor::{benchmark, frames, packs, preview, scene, source};
 use serde_json::{Value, json};
 use std::{env, path::Path, process::ExitCode};
 
@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "save verify <scene.json>",
     "save export <scene.json> <new.json>",
     "capture <directory>",
+    "benchmark <scene.json> [frames:16..600]",
 ];
 
 fn check(path: &Path) -> Result<Value> {
@@ -64,6 +65,10 @@ fn run(args: &[String]) -> Result<Value> {
             preview::export(Path::new(&args[2]), Path::new(&args[3]))
         }
         Some("capture") if args.len() == 2 => frames::capture(Path::new(&args[1])),
+        Some("benchmark") if (2..=3).contains(&args.len()) => {
+            let frames = args.get(2).map(|n| n.parse()).transpose()?.unwrap_or(120);
+            benchmark::run(Path::new(&args[1]), frames)
+        }
         _ => Err(format!("usage: peach {}", COMMANDS.join(" | ")).into()),
     }
 }

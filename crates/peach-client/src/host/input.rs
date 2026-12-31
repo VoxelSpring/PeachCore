@@ -45,6 +45,9 @@ impl<G: Game> Host<G> {
     }
 
     pub(super) fn clear_input(&mut self) {
+        if let Some(display) = &mut self.display {
+            display.performance.reset();
+        }
         self.release_cursor();
         if self.slider.is_some() {
             self.settings.save(&self.hud);
@@ -128,6 +131,16 @@ impl<G: Game> Host<G> {
     pub(super) fn key(&mut self, key: KeyCode, down: bool) {
         use KeyCode::*;
         if !self.active() {
+            return;
+        }
+        if key == F8 && down {
+            if let Some(display) = &mut self.display {
+                display.show_performance = !display.show_performance;
+                display.performance.reset();
+                if !display.show_performance {
+                    display.window.set_title(self.game.title());
+                }
+            }
             return;
         }
         let source = Source::Key(key);

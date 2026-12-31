@@ -1,5 +1,7 @@
 //! Engine-backed scene preview and validation used by the editor.
+pub mod benchmark;
 pub mod frames;
+pub mod objects;
 pub mod packs;
 pub mod preview;
 pub mod scene;
