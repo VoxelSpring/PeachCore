@@ -1,5 +1,8 @@
 use super::{Command, Interest, Notice, RuntimeCompletion, RuntimeError, Shared, Update};
-use crate::{VoxelStream, mesh::{NEIGHBORS, affected_chunks}};
+use crate::{
+    VoxelStream,
+    mesh::{NEIGHBORS, affected_chunks},
+};
 use glam::IVec3;
 use std::{collections::BTreeSet, io, path::PathBuf, sync::Arc};
 
@@ -67,7 +70,11 @@ pub(super) fn run(root: PathBuf, mut generate: impl FnMut(IVec3) -> u16, shared:
                     block,
                 } => match stream.set(cell, block) {
                     Ok(()) => {
-                        dirty.extend(affected_chunks(cell).map(|key| key.to_array()).filter(|key| resident.contains(key)));
+                        dirty.extend(
+                            affected_chunks(cell)
+                                .map(|key| key.to_array())
+                                .filter(|key| resident.contains(key)),
+                        );
                         shared
                             .state
                             .lock()

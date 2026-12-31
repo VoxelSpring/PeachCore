@@ -78,7 +78,12 @@ fn edit_invalidation_touches_only_faces_at_chunk_boundaries() {
     }
     assert_eq!(affected_chunks(IVec3::new(0, 1, 1)).count(), 2);
     assert_eq!(affected_chunks(IVec3::new(-1, -2, -2)).count(), 2);
-    for cell in [IVec3::ZERO, IVec3::splat(15), IVec3::splat(i32::MIN), IVec3::splat(i32::MAX)] {
+    for cell in [
+        IVec3::ZERO,
+        IVec3::splat(15),
+        IVec3::splat(i32::MIN),
+        IVec3::splat(i32::MAX),
+    ] {
         assert_eq!(affected_chunks(cell).count(), 4);
     }
 }

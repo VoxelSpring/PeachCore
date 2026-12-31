@@ -89,7 +89,7 @@ fn sliding_interest_reuses_interior_meshes_and_preserves_edits_during_churn() ->
         fs::write(
             directory.join("voxel-streaming.json"),
             format!(
-            "{{\"schema\":\"peach.voxel-streaming/1\",\"commit\":\"{commit}\",\"window_chunks\":25,\"rebuilt_chunks\":{rebuilt},\"reused_chunks\":10,\"interior_edit_rebuilds\":1,\"boundary_edit_rebuilds\":2,\"churn_edits_verified\":32}}\n"
+                "{{\"schema\":\"peach.voxel-streaming/1\",\"commit\":\"{commit}\",\"window_chunks\":25,\"rebuilt_chunks\":{rebuilt},\"reused_chunks\":10,\"interior_edit_rebuilds\":1,\"boundary_edit_rebuilds\":2,\"churn_edits_verified\":32}}\n"
             ),
         )?;
     }
