@@ -72,71 +72,42 @@ def main():
     rust_docs = Path(sysroot) / "share/doc/rust"
     with Path(sys.argv[1]).open(encoding="utf-8-sig") as messages:
         notices = dependency_notices(messages, rust_docs)
-
     PAYLOAD.mkdir(parents=True)
-    for client in ("sprout.exe", "range.exe", "peach.exe", "peach-server.exe", "peach-peer.exe"):
-        shutil.copyfile(ROOT / "target/release" / client, PAYLOAD / client)
-    (PAYLOAD / "editor").mkdir()
-    for name in ("index.html", "editor.css", "editor.js", "scene.js", "packs.js", "builtin-packs.js", "demo.json", "README.md"):
-        shutil.copyfile(ROOT / "tools/editor" / name, PAYLOAD / "editor" / name)
+    shutil.copyfile(ROOT / "target/release/peach.exe", PAYLOAD / "peach.exe")
+    for name in ("index.html", "editor.css", "editor.js", "scene.js", "packs.js",
+                 "builtin-packs.js", "demo.json", "README.md"):
+        shutil.copyfile(ROOT / "tools/editor" / name, PAYLOAD / name)
     shutil.copytree(ROOT / "assets/material-packs", PAYLOAD / "material-packs")
-    shutil.copyfile(ROOT / "docs/material-packs.md", PAYLOAD / "material-packs/README.md")
-    shutil.copyfile(ROOT / "crates/peach-net/README.md", PAYLOAD / "network.md")
-    shutil.copytree(ROOT / "bindings", PAYLOAD / "bindings",
-                    ignore=shutil.ignore_patterns("node_modules", "bin", "obj", "__pycache__", ".gitignore"))
-    shutil.copytree(ROOT / "samples/sprout/content", PAYLOAD / "content")
-    shutil.copyfile(ROOT / "tools/peach/cases/bridge-lamp.json", PAYLOAD / "bridge-lamp.json")
     shutil.copyfile(ROOT / "LICENSE", PAYLOAD / "LICENSE.txt")
     package_fonts()
     shutil.copyfile(rust_docs / "COPYRIGHT-library.html", PAYLOAD / "RUST-LIBRARY.html")
     (PAYLOAD / "THIRD-PARTY.txt").write_text(notices, encoding="utf-8")
-    (PAYLOAD / "README.txt").write_text(fr"""桃核引擎 · 桃溪与水闸校准   |   Windows x64 · DX12   |   {date}
+    (PAYLOAD / "README.txt").write_text(fr"""桃核 · 编辑器与引擎预览 | Windows x64 · DX12 | {date}
 
-桃溪 · sprout.exe
-按 F2 直达西灯，再按 F 熄灯或点亮。F1 看全景，F3 看水线，F4 看桥板。
-可用 WASD 移动，Q 下降，E 上升。按住鼠标左键拖动转向，R 复位镜头。
-
-水闸校准 · range.exe
-点击一次捕获鼠标。用 WASD 移动、空格跳跃、左键射击、右键瞄准、Q 切换自动或三连发。
-先向侧面移动绕过木挡板，命中固定靶。按 R 换弹后命中移动靶三次，按回车重试。
-
-Esc 或右上角按钮打开设置。用 Tab 和方向键调整选项，Esc 返回。触屏可直接点按动作键。
-设置按程序独立保存在 %LOCALAPPDATA%\PeachCore。建议使用支持 DirectX 12 的显卡。
-
-开发工具 · 在解压目录用 PowerShell 运行
-.\peach.exe describe
-.\peach.exe inspect taoxi/lamp/west
-.\peach.exe replay bridge-lamp.json
-.\peach.exe replay range
-.\peach.exe check content
-.\sprout.exe --content content
-.\peach.exe new fps MyRange
-.\peach.exe new sandbox MyWorld
-双击 editor\index.html 离线编辑关卡。用以下命令试玩示例，左键拆除、右键放置、Q 换材、F 存档。
-.\peach.exe play editor\demo.json
-.\peach.exe play editor\demo.json --resume
-.\peach.exe play editor\demo.json --pack candy
+双击 index.html 打开编辑器。选择方块、绘制场景、切换材质包后导出 JSON。
+peach.exe 是编辑器的原生预览与校验工具。请在本目录的 PowerShell 中运行：
+.\peach.exe check demo.json
+.\peach.exe preview demo.json
+.\peach.exe preview demo.json --pack candy
+.\peach.exe preview demo.json --resume
+.\peach.exe save verify demo.json
+.\peach.exe save export demo.json edited.json
 .\peach.exe pack list
 .\peach.exe pack export classic my-pack.json
 .\peach.exe pack check my-pack.json
-材质包支持顶、侧、底三面 16×16 像素贴图。编辑器可选三套风格、导入自定义包，导出关卡会包含贴图。
-游戏中点击外观按钮，或用 Tab 选中它后按 Enter，可切换风格；F 存档会保存当前材质包。
-.\peach.exe save export editor\demo.json edited.json
-共同建造时先启动 peach-server.exe，再用独立窗口分别运行下列命令。
-.\peach.exe join alice
-.\peach.exe join bob
-用 WASD 移动、Q/E 换层，F 放置或拆除标记格。更多用法请阅读 network.md。
-仅用于可信网络，不要开放公网端口。脚本接入见 bindings\README.md。
-编辑 content/taoxi.scene，将 amber.palette 换成 plum.palette。检查通过后带 --content 参数打开桃溪。
-直接打开 sprout.exe 始终使用内置素材。创建新项目后请阅读项目许可，并保留源码与许可声明。
 
-这是未签名的预览构建。许可见 LICENSE.txt。第三方声明见 THIRD-PARTY.txt 和 RUST-LIBRARY.html。
-请保留程序旁的 fonts 目录。三个程序共用完整的思源黑体和 Noto Emoji 字体，版权和许可见目录中的 OFL 文件。
-完整源码与变更记录
+预览：WASD 移动、空格跳跃、左键拆除、右键放置、Q 换材、F 保存、R 复位。
+Tab 释放鼠标并选择界面控件，Enter 确认。外观按钮切换材质包，Esc 打开设置。
+存档位于场景 JSON 旁的同名 .saves 目录，预览不会覆盖原场景。关闭前请保存。
+编辑器导出的材质包随场景与存档保存。水面方块也参与碰撞。
+请保留 fonts、material-packs 及本目录的编辑器脚本。源码中的 crates 是引擎库。
+
+这是未签名的开发预览。项目许可见 LICENSE.txt，第三方声明见 THIRD-PARTY.txt、
+RUST-LIBRARY.html 和 fonts 中的 OFL 文件。引擎与编辑器源码：
 {source}
 """, encoding="utf-8-sig")
     files = sorted(p for p in PAYLOAD.rglob("*") if p.is_file())
-    sums = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(PAYLOAD).as_posix()}\n"
+    sums = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(PAYLOAD).as_posix()}" + chr(10)
             for p in files]
     (PAYLOAD / "SHA256SUMS.txt").write_text("".join(sums), encoding="ascii")
     print("".join(sums))

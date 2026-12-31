@@ -144,3 +144,38 @@ test('bad pack imports leave the working level and history intact', () => {
     assert.deepEqual(level.document(),fixture);assert.equal(level.undo.length,0);assert.equal(level.revision,0);
   }
 });
+
+test('native engine accepts editor exports and rejects invalid documents', {skip:!process.env.PEACH_NATIVE}, () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const os = require('node:os');
+  const {spawnSync} = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'peach-editor-'));
+  const engine = path.resolve(process.env.PEACH_NATIVE);
+  const run = args => spawnSync(engine,args,{encoding:'utf8',cwd:dir});
+  try {
+    const info = run(['describe']);
+    assert.equal(info.status,0,info.stderr);
+    assert.equal(JSON.parse(info.stdout).schema,'peach.editor/1');
+    for (const old of ['join','new','bridge','inspect','replay','play']) assert.equal(run([old]).status,2);
+    const scene = new Level(fixture);
+    const file = path.join(dir,'scene.json');
+    let faces;
+    for (const pack of [null,...packs.builtins]) {
+      scene.setMaterialPack(pack);scene.commit();
+      fs.writeFileSync(file,JSON.stringify(scene.document()));
+      const checked = run(['check',file]);
+      assert.equal(checked.status,0,checked.stderr);
+      const report = JSON.parse(checked.stdout);
+      assert.equal(report.blocks,fixture.blocks.length);
+      assert.equal(report.material_pack?.id,pack?.id);
+      faces ??= report.faces;assert.equal(report.faces,faces);
+    }
+    const custom = structuredClone(packs.builtins[0]);
+    custom.materials[0].top[0] = 'ffffffffffffffff';
+    fs.writeFileSync(file,JSON.stringify({...fixture,material_pack:custom}));
+    assert.equal(run(['check',file]).status,2);
+    fs.writeFileSync(file,JSON.stringify({...fixture,extra:true}));
+    assert.equal(run(['check',file]).status,2);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});

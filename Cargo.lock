@@ -1033,23 +1033,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a28d003a040eac4d70a6c40185593e79451f27a6e870dcdfb90b53fa7b2083b"
 
 [[package]]
-name = "peach"
-version = "0.1.0"
-dependencies = [
- "glam",
- "peach-client",
- "peach-core",
- "peach-net",
- "peach-save",
- "peach-voxel",
- "range",
- "range-rules",
- "serde",
- "serde_json",
- "sprout",
-]
-
-[[package]]
 name = "peach-audio"
 version = "0.1.0"
 dependencies = [
@@ -1080,14 +1063,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "peach-net"
+name = "peach-editor"
 version = "0.1.0"
 dependencies = [
  "glam",
+ "peach-client",
+ "peach-core",
  "peach-save",
  "peach-voxel",
  "serde",
  "serde_json",
+ "winit",
 ]
 
 [[package]]
@@ -1100,7 +1086,6 @@ version = "0.1.0"
 dependencies = [
  "glam",
  "peach-core",
- "range-rules",
 ]
 
 [[package]]
@@ -1216,28 +1201,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
-name = "range"
-version = "0.1.0"
-dependencies = [
- "glam",
- "peach-client",
- "peach-core",
- "range-rules",
-]
-
-[[package]]
 name = "range-alloc"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca45419789ae5a7899559e9512e58ca889e41f04f1f2445e9f4b290ceccd1d08"
-
-[[package]]
-name = "range-rules"
-version = "0.1.0"
-dependencies = [
- "glam",
- "peach-core",
-]
 
 [[package]]
 name = "raw-window-handle"
@@ -1474,16 +1441,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.3",
-]
-
-[[package]]
-name = "sprout"
-version = "0.1.0"
-dependencies = [
- "glam",
- "peach-client",
- "peach-core",
- "winit",
 ]
 
 [[package]]

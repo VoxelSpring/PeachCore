@@ -2,9 +2,8 @@
 resolver = "3"
 members = [
     "crates/peach-core", "crates/peach-client", "crates/peach-voxel", "crates/peach-audio",
-    "crates/peach-save", "crates/peach-net",
-    "samples/sprout", "samples/range-rules", "samples/range",
-    "tools/peach",
+    "crates/peach-save",
+    "tools/editor/native",
 ]
 
 [workspace.package]

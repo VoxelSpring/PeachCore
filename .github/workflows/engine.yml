@@ -12,11 +12,9 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
-
 env:
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: always
-
 jobs:
   engine:
     name: ${{ matrix.task }}
@@ -27,7 +25,6 @@ jobs:
       max-parallel: 4
       matrix:
         task: [windows-tests, windows-checks, windows-release, android-arm64]
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,7 +33,7 @@ jobs:
         run: |
           "CARGO_BUILD_JOBS=$([Environment]::ProcessorCount)" >> $env:GITHUB_ENV
           rustup show active-toolchain && rustc -Vv
-      - name: Configure Android ARM64 on the Windows host
+      - name: Configure Android ARM64
         if: matrix.task == 'android-arm64'
         env:
           NDK_VERSION: '29.0.14206865'
@@ -55,121 +52,82 @@ jobs:
           cache-bin: false
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
-
-      - name: Check formatting and simulation dependency boundaries
+      - name: Check formatting and engine dependency boundaries
         if: matrix.task == 'windows-checks'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cargo fmt --all --check
-          foreach ($crate in 'peach-core', 'range-rules') {
+          foreach ($crate in 'peach-core', 'peach-voxel', 'peach-save', 'peach-audio') {
             $tree = cargo tree --locked --color never -p $crate --edges normal --prefix none
-            $tree
-            if ($tree -match '^(wgpu|winit|peach-client|peach-voxel) ') { throw "$crate imports client or voxel code" }
+            if ($tree -match '^(wgpu|winit|peach-client|peach-editor) ') { throw "$crate imports a rendering or editor dependency" }
           }
-          $fps = cargo tree --locked --color never -p range --edges normal --prefix none
-          if ($fps -match '^(peach-voxel|sprout) ') { throw 'FPS client imports the sandbox' }
-          $fps | Select-String '^(range|range-rules|peach-.*) '
+          $tree = cargo tree --locked --workspace --prefix none --color never
+          if ($tree -match '^(sprout|range|range-rules|peach-net) ') { throw 'Removed application dependency survived' }
       - name: Clippy
         if: matrix.task == 'windows-checks'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
-
-      - name: Test the workspace on Windows x64
+      - name: Test engine and native editor preview
         if: matrix.task == 'windows-tests'
         run: cargo test --locked --workspace
-      - name: Check authored content and replay both samples
+      - name: Validate editor exports with the real engine
         if: matrix.task == 'windows-tests'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory -Path artifacts -Force | Out-Null
-          cargo build --locked -p peach
-          ./target/debug/peach.exe check samples/sprout/content > artifacts/content.json
-          ./target/debug/peach.exe check tools/editor/demo.json > artifacts/sandbox.json
+          cargo build --locked -p peach-editor --bin peach
+          $env:PEACH_NATIVE = (Resolve-Path ./target/debug/peach.exe).Path
+          node --test tools/editor/editor.test.cjs
+          ./target/debug/peach.exe check tools/editor/demo.json > artifacts/scene.json
+          ./target/debug/peach.exe describe > artifacts/commands.json
           ./target/debug/peach.exe pack list > artifacts/material-packs.json
           foreach ($pack in 'classic', 'ink', 'candy') {
             ./target/debug/peach.exe pack check "assets/material-packs/$pack.json" > "artifacts/pack-$pack-check.json"
           }
-          ./target/debug/peach.exe describe > artifacts/commands.json
-          ./target/debug/peach.exe inspect taoxi/lamp/west > artifacts/west.json
-          ./target/debug/peach.exe inspect range/target > artifacts/target.json
-          ./target/debug/peach.exe replay tools/peach/cases/bridge-lamp.json > artifacts/lamp-case.json
-          ./target/debug/peach.exe replay range > artifacts/fps-case.json
-          cargo tree --locked --color never -p range --edges normal > artifacts/range-tree.txt
-      - name: Render the DX12 sequences and check their state, layout and pixels
+      - name: Render the editor preview and verify state, layout and pixels
         id: frames
         if: matrix.task == 'windows-tests'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           ./target/debug/peach.exe capture artifacts
-          ./target/debug/peach.exe diff artifacts/lamp-case.json artifacts/bridge-replay.json
-          ./target/debug/peach.exe diff artifacts/fps-case.json artifacts/range-replay.json
           python tools/check_scenes.py
-      - name: Build and test the generated FPS project without a voxel dependency
-        if: ${{ !cancelled() && matrix.task == 'windows-tests' && steps.frames.outcome != 'skipped' }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $project = Join-Path $env:RUNNER_TEMP 'practice-fps'
-          ./target/debug/peach.exe new fps $project --engine-dir .
-          $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE 'target'
-          $manifest = Join-Path $project 'Cargo.toml'
-          cargo test --manifest-path $manifest --workspace --offline
-          $tree = cargo tree --offline --locked --manifest-path $manifest --prefix none --color never
-          if ($tree -match '^(peach-voxel|sprout) ') { throw 'Generated FPS imports sandbox code' }
-          $tree > artifacts/template-tree.txt
-      - name: Test the exported sandbox and offline scene editor
-        if: matrix.task == 'windows-tests'
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          node --test tools/editor/editor.test.cjs
-          $project = Join-Path $env:RUNNER_TEMP 'block-workshop'
-          ./target/debug/peach.exe new sandbox $project --engine-dir .
-          $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE 'target'
-          cargo test --manifest-path (Join-Path $project 'Cargo.toml') --workspace --offline
-      - name: Run TypeScript, Lua and C# against the real engine
-        if: ${{ !cancelled() && matrix.task == 'windows-tests' && steps.frames.outcome != 'skipped' }}
-        run: ./bindings/test.ps1 -Engine ./target/debug/peach.exe
-      - name: Preserve Windows frame evidence
+      - name: Preserve engine and editor verification evidence
         if: ${{ !cancelled() && steps.frames.outcome != 'skipped' && matrix.task == 'windows-tests' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-reference-frames
+          name: editor-reference-frames
           path: |
             artifacts/*.png
             artifacts/*.json
-            artifacts/*.txt
           if-no-files-found: error
           retention-days: 7
-
-      - name: Build Windows games, tools, dedicated server and network client
+      - name: Build the native editor companion
         if: matrix.task == 'windows-release'
-        run: cargo build --locked --release -p sprout -p range -p peach -p peach-net -p peach-client --features peach-client/shared-fonts --bins --message-format=json-render-diagnostics > "$env:RUNNER_TEMP/sprout-build.jsonl"
-      - name: Collect Windows preview, notices and checksums
+        run: cargo build --locked --release -p peach-editor --features peach-client/shared-fonts --bin peach --message-format=json-render-diagnostics > "$env:RUNNER_TEMP/editor-build.jsonl"
+      - name: Collect editor, engine preview, notices and checksums
         if: matrix.task == 'windows-release'
-        run: python tools/package_windows.py "$env:RUNNER_TEMP/sprout-build.jsonl"
-      - name: Launch and close both packaged Windows clients, then verify replays
+        run: python tools/package_windows.py "$env:RUNNER_TEMP/editor-build.jsonl"
+      - name: Launch the packaged scene preview and verify its contents
         if: matrix.task == 'windows-release'
         timeout-minutes: 4
         run: ./tools/smoke_windows.ps1
-      - name: Upload the tested Windows x64 preview
+      - name: Upload the tested Windows editor
         if: matrix.task == 'windows-release' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: PeachCore-Sprout-windows-x64
+          name: PeachCore-Editor-windows-x64
           path: artifacts/windows-x64/
           if-no-files-found: error
           retention-days: 7
-
-      - name: Link Android ARM64 and verify the NativeActivity entry point
+      - name: Link the engine-backed editor preview on Android ARM64
         if: matrix.task == 'android-arm64'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --locked -p sprout --lib --target aarch64-linux-android
-          $lib = 'target/aarch64-linux-android/debug/libsprout.so'
+          cargo build --locked -p peach-editor --lib --target aarch64-linux-android
+          $lib = 'target/aarch64-linux-android/debug/libpeach_editor.so'
           $elf = & "$env:NDK_BIN/llvm-readelf.exe" --file-header --dyn-syms --wide $lib
-          $elf | Select-String 'Machine:|ANativeActivity_onCreate'
           if (!($elf -match 'Machine:\s+AArch64')) { throw 'Expected AArch64' }
+          if (!($elf -match 'FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+android_main$')) { throw 'Missing editor Android entry' }
           if (!($elf -match 'FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+ANativeActivity_onCreate$')) { throw 'Missing NativeActivity export' }
-
-      - name: Summarize build capacity and cache reuse
+      - name: Summarize build capacity
         if: ${{ !cancelled() }}
-        run: |
-          "Cargo jobs = $env:CARGO_BUILD_JOBS, exact dependency cache hit = ${{ steps.rust-cache.outputs.cache-hit || 'false' }}" >> $env:GITHUB_STEP_SUMMARY
+        run: '"Cargo jobs = $env:CARGO_BUILD_JOBS" >> $env:GITHUB_STEP_SUMMARY'

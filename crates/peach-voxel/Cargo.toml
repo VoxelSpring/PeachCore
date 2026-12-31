@@ -9,6 +9,3 @@ publish.workspace = true
 [dependencies]
 glam.workspace = true
 peach-core.workspace = true
-
-[dev-dependencies]
-range-rules = { path = "../../samples/range-rules" }

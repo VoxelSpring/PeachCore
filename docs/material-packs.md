@@ -8,13 +8,13 @@
 
 ```powershell
 peach pack list
-peach play tools/editor/demo.json --pack candy
+peach preview tools/editor/demo.json --pack candy
 peach pack export classic my-pack.json
 peach pack check my-pack.json
-peach play tools/editor/demo.json --pack my-pack.json
+peach preview tools/editor/demo.json --pack my-pack.json
 ```
 
-游戏中点击外观按钮切换三套内置风格及原始外观；键盘可用 Tab 选中该按钮后按 Enter。F 存档同时保存当前包。`--resume` 恢复保存的包，额外指定 `--pack` 可替换本次外观。`peach save export` 会将存档里的完整贴图一起导出。未包含材质包的旧关卡继续使用原来的程序材质。
+原生预览中点击外观按钮切换三套内置风格及原始外观；键盘可用 Tab 选中该按钮后按 Enter。F 存档同时保存当前包。`--resume` 恢复保存的包，额外指定 `--pack` 可替换本次外观。`peach save export` 会将存档里的完整贴图一起导出。未包含材质包的旧关卡继续使用原来的程序材质。
 
 ## 制作自定义包
 
@@ -35,7 +35,7 @@ peach play tools/editor/demo.json --pack my-pack.json
 
 例如像素行 `0000111122223333` 表示四段颜色。完整示例在 [classic.json](../assets/material-packs/classic.json)。未知字段、重复槽位、越出调色板的索引和超过 256 KiB 的包文件都会被拒绝。关卡的可选 `material_pack` 字段存放上述完整对象，缺省或 `null` 表示原始外观。
 
-本版面向不透明像素基础色，尚不导入 PNG、法线贴图或 PBR 参数。游戏中的水面动画、花瓣运动和光照继续由原有渲染规则控制。未在包中定义的材质保留原始效果。
+本版面向不透明像素基础色，尚不导入 PNG、法线贴图或 PBR 参数。原生预览中的水面动画、花瓣运动和光照继续由原有渲染规则控制。未在包中定义的材质保留原始效果。
 
 ## Rust 游戏接入
 

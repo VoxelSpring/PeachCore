@@ -29,36 +29,19 @@ function Test-PeachPreviewWindow([string]$Name, [string[]]$Arguments = @()) {
     }
 }
 
-foreach ($name in 'sprout', 'range') { Test-PeachPreviewWindow $name }
-Test-PeachPreviewWindow -Name 'peach' -Arguments @('play', 'editor/demo.json')
-Test-PeachPreviewWindow -Name 'peach' -Arguments @('play', 'editor/demo.json', '--pack', 'candy')
-$serverLog = Join-Path $env:RUNNER_TEMP 'peach-server.log'
-$server = Start-Process -FilePath (Join-Path $package 'peach-server.exe') -WorkingDirectory $package -PassThru -WindowStyle Hidden -RedirectStandardOutput $serverLog -ArgumentList '127.0.0.1:0'
-try {
-    $deadline = [DateTime]::UtcNow.AddSeconds(15)
-    do {
-        Start-Sleep -Milliseconds 100
-        $address = [regex]::Match([string](Get-Content -LiteralPath $serverLog -Raw), '127[.]0[.]0[.]1:[0-9]+').Value
-    } until ($address -or $server.HasExited -or [DateTime]::UtcNow -gt $deadline)
-    if (!$address) { throw 'No active room address' }
-    Test-PeachPreviewWindow -Name 'peach' -Arguments @('join', 'alice', $address)
-} finally {
-    if (!$server.HasExited) { $server.Kill() }
-    $server.Dispose()
-}
+Test-PeachPreviewWindow -Name 'peach' -Arguments @('preview', 'demo.json')
+Test-PeachPreviewWindow -Name 'peach' -Arguments @('preview', 'demo.json', '--pack', 'candy')
 Push-Location -LiteralPath $package
 try {
-    ./peach.exe check content
-    ./peach.exe replay bridge-lamp.json | Out-Null
-    ./peach.exe replay range | Out-Null
+    ./peach.exe check demo.json
+    ./peach.exe pack list
     $info = ./peach.exe describe | ConvertFrom-Json
-    if ($info.commit -ne $env:GITHUB_SHA) { throw 'The packaged tool was built from another revision' }
+    if ($info.commit -ne $env:GITHUB_SHA -or $info.schema -ne 'peach.editor/1') { throw 'Unexpected editor build' }
+    $executables = @(Get-ChildItem -LiteralPath . -Recurse -Filter '*.exe')
+    if ($executables.Count -ne 1 -or $executables[0].Name -ne 'peach.exe') { throw 'Package contains a standalone application' }
+    if (!(Test-Path -LiteralPath 'index.html') -or !(Test-Path -LiteralPath 'packs.js')) { throw 'Editor entry or pack script missing' }
     foreach ($entry in Get-Content -LiteralPath 'SHA256SUMS.txt') {
         $expected, $file = $entry -split '  ', 2
-        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
-            throw "Package checksum mismatch for $file"
-        }
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) { throw "Package checksum mismatch for $file" }
     }
-} finally {
-    Pop-Location
-}
+} finally { Pop-Location }
