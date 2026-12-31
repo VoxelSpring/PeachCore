@@ -44,7 +44,13 @@ impl<'a> Recorder<'a> {
         self.capture_at(game, name, game.camera(), game.time())
     }
 
-    fn capture_at(&mut self, game: &impl Game, name: &str, camera: Camera, time: f32) -> Result<()> {
+    fn capture_at(
+        &mut self,
+        game: &impl Game,
+        name: &str,
+        camera: Camera,
+        time: f32,
+    ) -> Result<()> {
         let pixels = self.gpu.frame_at(game, camera, &self.hud, time)?;
         let stats = self.gpu.stats();
         fs::write(self.dir.join(format!("{name}.rgba")), pixels)?;

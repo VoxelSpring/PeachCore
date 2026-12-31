@@ -274,9 +274,8 @@ impl<G: Game> ApplicationHandler for Host<G> {
             if self.pacer.ready(self.origin.elapsed()) {
                 display.window.request_redraw();
             }
-            event_loop.set_control_flow(ControlFlow::WaitUntil(
-                self.origin + self.pacer.deadline(),
-            ));
+            event_loop
+                .set_control_flow(ControlFlow::WaitUntil(self.origin + self.pacer.deadline()));
             return;
         }
         // Menus and unfocused windows redraw only in response to an event.

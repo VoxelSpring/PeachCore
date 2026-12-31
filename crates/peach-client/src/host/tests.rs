@@ -100,6 +100,7 @@ fn high_refresh_samples_smooth_camera_and_effects_without_extra_ticks() {
     let mut baseline = None;
     for fps in [60, 120, 144] {
         let mut host = host();
+        host.clock.reset(Duration::ZERO);
         host.clock
             .push(Duration::ZERO, Action::Key(Button::Forward, true));
         let mut samples = Vec::new();
