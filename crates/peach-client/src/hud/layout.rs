@@ -160,11 +160,7 @@ impl Hud {
             node.action = widget.control();
             node.icon = widget.icon;
             node.detail = widget.detail.clone();
-            node.shortcut = if self.touch {
-                None
-            } else {
-                widget.shortcut
-            };
+            node.shortcut = if self.touch { None } else { widget.shortcut };
             node.selected = widget.selected;
             node.muted = widget.muted;
             nodes.push(node);

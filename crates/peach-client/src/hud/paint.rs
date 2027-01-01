@@ -159,13 +159,7 @@ impl Paint<'_> {
             if y < 0. {
                 let half = (radius - (2. * y + radius).abs()).max(0.);
                 if half > 0. {
-                    self.rect(
-                        center + Vec2::Y * y,
-                        [half * 2., 1.1],
-                        0.,
-                        color(top),
-                        1.,
-                    );
+                    self.rect(center + Vec2::Y * y, [half * 2., 1.1], 0., color(top), 1.);
                 }
             }
             let lo = (-radius).max(2. * (y - radius));
@@ -288,10 +282,7 @@ impl Paint<'_> {
                 );
             }
         }
-        if let Some(key) = node
-            .shortcut
-            .filter(|_| size.x >= 72. && size.y >= 64.)
-        {
+        if let Some(key) = node.shortcut.filter(|_| size.x >= 72. && size.y >= 64.) {
             let at = c - size * 0.5 + Vec2::splat(13.);
             self.rect(at, [18.; 2], 4., TILE, 1.);
             self.label(at, key, 10. * scale, 14., CREAM, Body);

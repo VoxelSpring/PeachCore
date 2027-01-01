@@ -133,7 +133,10 @@ fn pointer_panels_hide_world_reticle_and_recapture_hint_without_hiding_widgets()
     assert!(!report.contains(r#""id":"reticle""#));
     assert!(!report.contains(r#""id":"capture""#));
     assert!(report.contains(r#""id":"ui/panel""#));
-    assert_eq!(hud.control(size * 0.5, size, &widgets), Control::Click("panel"));
+    assert_eq!(
+        hud.control(size * 0.5, size, &widgets),
+        Control::Click("panel")
+    );
     hud.pointer_ui = false;
     let resumed = hud.layout_with_widgets_json(1280, 720, &widgets);
     assert!(resumed.contains(r#""id":"reticle""#));
