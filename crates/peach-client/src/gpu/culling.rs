@@ -9,7 +9,11 @@ impl Frustum {
         let [x, y, z, w] = std::array::from_fn(|i| matrix.row(i));
         Self([w + x, w - x, w + y, w - y, z, w - z].map(|plane| {
             let length = plane.truncate().length();
-            if length > 0. && length.is_finite() { plane / length } else { plane }
+            if length > 0. && length.is_finite() {
+                plane / length
+            } else {
+                plane
+            }
         }))
     }
 
@@ -39,9 +43,12 @@ mod tests {
         assert!(frustum.intersects(Vec3::new(-2., 0., 0.), Vec3::new(-1., 1., 1.)));
         assert!(frustum.intersects(Vec3::new(1., 0., 0.), Vec3::new(2., 1., 1.)));
         for center in [
-            Vec3::new(-2., 0., 0.5), Vec3::new(2., 0., 0.5),
-            Vec3::new(0., -2., 0.5), Vec3::new(0., 2., 0.5),
-            Vec3::new(0., 0., -1.), Vec3::new(0., 0., 2.),
+            Vec3::new(-2., 0., 0.5),
+            Vec3::new(2., 0., 0.5),
+            Vec3::new(0., -2., 0.5),
+            Vec3::new(0., 2., 0.5),
+            Vec3::new(0., 0., -1.),
+            Vec3::new(0., 0., 2.),
         ] {
             assert!(!frustum.intersects(center - Vec3::splat(0.1), center + Vec3::splat(0.1)));
         }
@@ -49,7 +56,12 @@ mod tests {
 
     #[test]
     fn perspective_handles_behind_near_far_and_translated_bounds() {
-        let camera = Camera { eye: Vec3::new(10., 2., 4.), yaw: 0., pitch: 0., vertical_fov: 1. };
+        let camera = Camera {
+            eye: Vec3::new(10., 2., 4.),
+            yaw: 0.,
+            pitch: 0.,
+            vertical_fov: 1.,
+        };
         let frustum = Frustum::new(camera.view_projection(1.).to_cols_array());
         for offset in [Vec3::new(0., 0., -5.), Vec3::new(0., 0., -0.05)] {
             let center = camera.eye + offset;
@@ -64,13 +76,24 @@ mod tests {
 
     #[test]
     fn shadow_frustum_retains_casters_outside_the_camera() {
-        let camera = Camera { eye: Vec3::new(0., 2., 5.), yaw: 0., pitch: -0.35, vertical_fov: 1.06 };
+        let camera = Camera {
+            eye: Vec3::new(0., 2., 5.),
+            yaw: 0.,
+            pitch: -0.35,
+            vertical_fov: 1.06,
+        };
         let center = super::super::passes::SUN * (8. / super::super::passes::SUN.y);
         let min = center - Vec3::splat(0.6);
         let max = center + Vec3::splat(0.6);
-        assert!(!Frustum::new(camera.view_projection(1280. / 720.).to_cols_array()).intersects(min, max));
+        assert!(
+            !Frustum::new(camera.view_projection(1280. / 720.).to_cols_array())
+                .intersects(min, max)
+        );
         for span in [16., 64.] {
-            assert!(Frustum::new(super::super::passes::light_matrix(camera.eye, span)).intersects(min, max));
+            assert!(
+                Frustum::new(super::super::passes::light_matrix(camera.eye, span))
+                    .intersects(min, max)
+            );
         }
     }
 }

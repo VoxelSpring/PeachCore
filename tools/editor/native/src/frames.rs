@@ -4,8 +4,8 @@ use peach_client::{FrameRate, Game, Hud, Offscreen, Result};
 use peach_core::{Action, Button, Camera, Clock};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
-mod probe;
 mod parts;
+mod probe;
 
 const HEIGHT: u32 = 720;
 

@@ -61,7 +61,14 @@ fn rewrite(
     stats: &mut RenderStats,
 ) {
     if bytes.len() as u64 > buffer.size() {
-        *buffer = allocate(device, queue, "mesh part growth", bytes, buffer.usage(), stats);
+        *buffer = allocate(
+            device,
+            queue,
+            "mesh part growth",
+            bytes,
+            buffer.usage(),
+            stats,
+        );
     } else {
         queue.write_buffer(buffer, 0, bytes);
         stats.part_buffer_reuses += 1;
@@ -98,7 +105,9 @@ impl Parts {
                 if part.mesh().vertices.len() as u64 * size_of::<GeometryVertex>() as u64 > limit
                     || size_of_val(part.mesh().indices.as_slice()) as u64 > limit
                 {
-                    return Err(format!("mesh part exceeds device buffer limit: {}", part.key()).into());
+                    return Err(
+                        format!("mesh part exceeds device buffer limit: {}", part.key()).into(),
+                    );
                 }
             }
         }
@@ -115,8 +124,20 @@ impl Parts {
                 if uploaded.revision != part.revision() {
                     let mesh = part.mesh();
                     let vertices: Vec<_> = mesh.vertices.iter().map(GeometryVertex::from).collect();
-                    rewrite(&mut uploaded.vertices, device, queue, bytemuck::cast_slice(&vertices), stats);
-                    rewrite(&mut uploaded.indices, device, queue, bytemuck::cast_slice(&mesh.indices), stats);
+                    rewrite(
+                        &mut uploaded.vertices,
+                        device,
+                        queue,
+                        bytemuck::cast_slice(&vertices),
+                        stats,
+                    );
+                    rewrite(
+                        &mut uploaded.indices,
+                        device,
+                        queue,
+                        bytemuck::cast_slice(&mesh.indices),
+                        stats,
+                    );
                     uploaded.count = mesh.indices.len() as u32;
                     uploaded.revision = part.revision();
                     uploaded.bounds = bounds(mesh);
@@ -171,7 +192,10 @@ impl Parts {
         let mut stats = DrawStats::default();
         for part in self.0.values().filter(|p| p.transform.size[3] != 0.) {
             let translation = Vec3::from_slice(&part.transform.center);
-            if part.bounds.is_some_and(|(min, max)| !frustum.intersects(min + translation, max + translation)) {
+            if part
+                .bounds
+                .is_some_and(|(min, max)| !frustum.intersects(min + translation, max + translation))
+            {
                 stats.culled += 1;
                 continue;
             }

@@ -343,7 +343,12 @@ impl Geometry {
         dirty
     }
 
-    pub fn draw(&self, pass: &mut RenderPass<'_>, include_overlay: bool, matrix: [f32; 16]) -> super::parts::DrawStats {
+    pub fn draw(
+        &self,
+        pass: &mut RenderPass<'_>,
+        include_overlay: bool,
+        matrix: [f32; 16],
+    ) -> super::parts::DrawStats {
         pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
         pass.set_vertex_buffer(1, self.vertices.slice(..));
         pass.set_vertex_buffer(0, self.scenery.slice(..));
