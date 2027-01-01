@@ -181,6 +181,23 @@ def mesh_parts():
             'offscreen_shadow_pixels': shadow_pixels, 'device_recovery': True}
 
 
+def texture_axes():
+    names = ('texture-y', 'texture-x', 'texture-z', 'texture-restored', 'texture-rebuilt')
+    depth = rgba('texture-y-depth')
+    for name in names:
+        assert rgba(name+'-depth') == depth, 'texture rotation changed geometry'
+        assert report(name)['stats']['part_uploads'] == 1
+        assert report(name)['stats']['part_buffer_allocations'] == 3
+    assert rgba('texture-y') != rgba('texture-x') != rgba('texture-z')
+    assert rgba('texture-y') != rgba('texture-z')
+    assert rgba('texture-restored') == rgba('texture-y')
+    assert rgba('texture-rebuilt') == rgba('texture-x')
+    a, b = report('texture-y')['stats'], report('texture-restored')['stats']
+    assert a['part_bytes'] == b['part_bytes']
+    assert b['dynamic_uploads'] == a['dynamic_uploads'] + 3
+    return {'axes': 3, 'geometry_unchanged': True, 'mesh_reuploads': 0, 'device_recovery': True}
+
+
 def main():
     frames=[]
     for path in sorted(ROOT.glob("*.rgba")):
@@ -204,7 +221,7 @@ def main():
                 if control["id"]=="reticle":
                     assert abs(x+w/2-ui["logical"][0]/2)<=.5
                     assert abs(y+h/2-ui["logical"][1]/2)<=.5
-        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh),("incremental",incremental),("mesh_parts",mesh_parts)]:
+        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh),("incremental",incremental),("mesh_parts",mesh_parts),("texture_axes",texture_axes)]:
             outcome[stage]=check()
         outcome.update(status="passed",commit=frames[0]["commit"])
     except Exception as error:

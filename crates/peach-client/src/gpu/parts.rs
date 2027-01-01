@@ -116,7 +116,7 @@ impl Parts {
         let mut dirty = self.0.len() != before;
         for part in parts {
             let transform = InstanceData {
-                center: part.translation.extend(-1.).to_array(),
+                center: part.translation.extend(-1. - part.texture_axis as u8 as f32).to_array(),
                 size: if part.visible { [1.; 4] } else { [0.; 4] },
                 color: [1.; 4],
             };

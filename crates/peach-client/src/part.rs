@@ -6,6 +6,17 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
+/// World axis used as the vertical direction of material-pack projection.
+/// Geometry, collision, lighting and mesh UVs remain unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TextureAxis {
+    #[default]
+    Y = 0,
+    X = 1,
+    Z = 2,
+}
+
 #[derive(Clone, Debug)]
 pub struct MeshPart {
     key: String,
@@ -13,6 +24,7 @@ pub struct MeshPart {
     revision: u64,
     pub translation: Vec3,
     pub visible: bool,
+    pub texture_axis: TextureAxis,
 }
 
 impl MeshPart {
@@ -29,6 +41,7 @@ impl MeshPart {
             revision: NEXT.fetch_add(1, Ordering::Relaxed),
             translation: Vec3::ZERO,
             visible: true,
+            texture_axis: TextureAxis::Y,
         })
     }
     pub fn key(&self) -> &str {

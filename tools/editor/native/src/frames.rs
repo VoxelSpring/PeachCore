@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::{fs, path::Path};
 mod parts;
 mod probe;
+mod texture_axis;
 
 const HEIGHT: u32 = 720;
 
@@ -238,5 +239,6 @@ pub fn capture(dir: &Path) -> Result<Value> {
     incremental(dir)?;
     probe::capture(dir)?;
     parts::capture(dir)?;
+    texture_axis::capture(dir)?;
     Ok(json!({"status":"passed","commit":source(),"directory":dir}))
 }

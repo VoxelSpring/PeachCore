@@ -49,6 +49,7 @@ struct Varying {
     @location(3) @interpolate(flat) kind: f32,
     @location(4) shape: vec3f,
     @location(5) uv: vec2f,
+    @location(6) @interpolate(flat) texture_axis: f32,
 }
 
 fn kind_of(g: Geometry) -> f32 {
@@ -109,6 +110,7 @@ fn petal_drift(center: vec3f) -> vec3f {
     v.color = g.color * g.tint;
     v.normal = g.normal;
     v.uv = g.uv;
+    v.texture_axis = max(0.0, -g.center.w - 1.0);
     if v.kind == SKY {
         v.position = vec4f(corner, 1.0, 1.0);
         let p = camera.inverse_vp * vec4f(corner, 0.5, 1.0);
@@ -302,14 +304,23 @@ fn water(in: Varying, dist: f32, sunlight: f32) -> vec3f {
     let textured = (camera.materials.x & (1u << u32(in.kind))) != 0u;
     var color = in.color.rgb;
     if textured {
-        var uv = vec2f(p.x, -p.z);
+        var texture_p = p;
+        var texture_n = n;
+        if in.texture_axis == 1.0 {
+            texture_p = p.yxz;
+            texture_n = n.yxz;
+        } else if in.texture_axis == 2.0 {
+            texture_p = p.xzy;
+            texture_n = n.xzy;
+        }
+        var uv = vec2f(texture_p.x, -texture_p.z);
         var face = 1;
-        if abs(n.y) > 0.5 {
-            face = select(2, 0, n.y > 0.0);
-        } else if abs(n.x) > 0.5 {
-            uv = vec2f(p.z, -p.y);
+        if abs(texture_n.y) > 0.5 {
+            face = select(2, 0, texture_n.y > 0.0);
+        } else if abs(texture_n.x) > 0.5 {
+            uv = vec2f(texture_p.z, -texture_p.y);
         } else {
-            uv = vec2f(p.x, -p.y);
+            uv = vec2f(texture_p.x, -texture_p.y);
         }
         color = textureSampleLevel(surface_tiles, surface_sampler, uv, i32(in.kind) * 3 + face, 0.0).rgb;
     }
