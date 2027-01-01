@@ -97,6 +97,9 @@ pub trait Game {
     fn tick(&mut self, step: Tick<'_>);
     fn camera(&self) -> Camera;
     fn reset_view(&mut self);
+    /// Flush application state before a platform suspension releases its display.
+    /// Android may terminate a background process without running destructors.
+    fn suspend(&mut self) {}
     /// A one-based inspection preset. Ignore unbound keys in other games.
     fn select_view(&mut self, _index: u8) -> bool {
         false

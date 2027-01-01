@@ -11,6 +11,7 @@ struct TestGame {
     pointer_ui: bool,
     view: u8,
     steps: u32,
+    suspends: Vec<u32>,
     travel: f32,
     overlay: crate::Overlay,
     widgets: Vec<Widget>,
@@ -67,6 +68,9 @@ impl Game for TestGame {
     fn reset_view(&mut self) {
         self.resets += 1;
     }
+    fn suspend(&mut self) {
+        self.suspends.push(self.steps);
+    }
 }
 fn host() -> Host<TestGame> {
     let mut host = Host::new(TestGame::default());
@@ -98,6 +102,28 @@ fn input(host: &mut Host<TestGame>, milliseconds: u64) -> Input {
     input
 }
 const SIZE: Vec2 = Vec2::new(640., 360.);
+
+#[test]
+fn platform_suspension_flushes_current_game_state_before_becoming_inactive() {
+    let mut host = fps();
+    host.captured = true;
+    host.clock.reset(Duration::ZERO);
+    host.key(KeyCode::KeyW, true);
+    host.sample(Duration::from_millis(50));
+    let steps = host.game.steps;
+    assert!(steps > 0);
+    assert!(host.game.suspends.is_empty());
+
+    host.suspend();
+    assert_eq!(host.game.suspends, [steps]);
+    assert!(!host.active());
+    assert!(!host.captured);
+    assert!(host.display.is_none());
+    assert!(host.buttons.is_empty());
+    host.sample(Duration::from_secs(1));
+    assert_eq!(host.game.steps, steps);
+    assert_eq!(input(&mut host, 20), Input::default());
+}
 
 #[test]
 fn high_refresh_samples_smooth_camera_and_effects_without_extra_ticks() {

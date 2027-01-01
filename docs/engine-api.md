@@ -37,6 +37,8 @@ PeachCore 提供五个 Rust 引擎库，以及编辑器的原生校验和预览�
 
 渲染默认以 `FrameRate::Fps120` 调度，设置菜单可切换 `Fps60`，选择保存在设备设置中。宿主使用独立的渲染截止时间，相机与着色器时间在两次 tick 之间插值；移动、碰撞和声音仍由 60 Hz 的 tick 推进。暂停、失焦和最小化时停止连续重绘。显示器同步与 GPU 性能可能限制实际帧率。`Offscreen::frame_at` 可指定插值后的着色器时间做画面检查，原 `frame` 接口继续使用 `Game::time()`。
 
+平台挂起时，宿主先调用 `Game::suspend()`，再释放显示资源并清空输入。该回调默认为空，应用可覆盖它，同步保存世界和界面状态；Android 后台进程可能直接被系统终止，不能只依赖析构函数保存。保存失败的反馈和重试由应用负责。
+
 自定义 `Widget` 支持 `WidgetIcon::Cube` 三面图标、独立 `detail` 文本、`selected` 选中边框和 `muted` 弱化状态；弱化不会禁用点击或焦点。`Game::pointer_ui()` 返回 true 时由界面接管指针，宿主释放视角捕获，隐藏准星与世界触屏按钮，保留控件和键盘操作；关闭界面后的首次点击只恢复视角捕获。离屏检查时可用 `Hud::pointer_ui` 显示同一界面状态。详见 [UI 接口](../crates/peach-client/UI.md)。
 
 `MeshPart::new(String, Mesh)` 创建有稳定键的独立网格片段，通过 `Game::mesh_parts()` 提供给渲染器。同键新片段只替换自身的顶点和索引缓冲，列表移除会释放对应缓冲，平移或显隐只更新实例数据。片段内容通过只读接口访问，克隆共享网格数据；此路径不需要递增 `geometry_revision`。旧 `Model` 接口及其拓扑更新规则继续保留。`RenderStats` 增加 `part_uploads`、`part_bytes`、`part_count`。

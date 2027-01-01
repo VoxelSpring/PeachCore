@@ -220,6 +220,7 @@ impl<G: Game> Host<G> {
     }
 
     fn suspend(&mut self) {
+        self.game.suspend();
         self.display = None;
         self.focus(false);
         self.settings.save(&self.hud);
