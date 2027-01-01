@@ -15,6 +15,34 @@ pub(super) enum Source {
 }
 
 impl<G: Game> Host<G> {
+    pub(super) fn sync_pointer_ui(&mut self) {
+        let pointer_ui = self.game.pointer_ui();
+        if self.pointer_ui == pointer_ui {
+            return;
+        }
+        self.pointer_ui = pointer_ui;
+        self.widgets.clear();
+        if !pointer_ui {
+            return;
+        }
+        self.release_cursor();
+        // Preserve held keyboard owners, especially the key that opened the UI.
+        // Resetting the clock here would turn its next repeat into a fresh press.
+        let owners: Vec<_> = self
+            .buttons
+            .iter()
+            .filter_map(|(owner, _)| matches!(owner, Source::Pointer(_)).then_some(*owner))
+            .collect();
+        for owner in owners {
+            self.release(owner);
+        }
+        self.look = None;
+        if self.stick.take().is_some() || self.hud.stick != Vec2::ZERO {
+            self.hud.stick = Vec2::ZERO;
+            self.push(Action::Stick(Vec2::ZERO));
+        }
+    }
+
     fn release_cursor(&mut self) {
         if self.captured {
             if let Some(window) = &self.window {
@@ -204,7 +232,11 @@ impl<G: Game> Host<G> {
     }
 
     pub(super) fn relative_motion(&mut self, delta: Vec2) {
-        if self.active() && self.captured && !self.hud.paused && self.hud.overlay.results.is_none()
+        if self.active()
+            && self.captured
+            && !self.game.pointer_ui()
+            && !self.hud.paused
+            && self.hud.overlay.results.is_none()
         {
             self.push(Action::Look(delta * 0.0025 * self.hud.sensitivity));
         }
@@ -240,6 +272,12 @@ impl<G: Game> Host<G> {
             {
                 self.hud.focus = Some(control);
                 self.widgets.push((id, control));
+            }
+            return;
+        }
+        if self.game.pointer_ui() && !self.hud.paused && self.hud.overlay.results.is_none() {
+            if control == Control::Menu {
+                self.toggle_menu();
             }
             return;
         }

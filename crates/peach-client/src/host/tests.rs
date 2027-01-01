@@ -8,6 +8,7 @@ use peach_core::{Input, Tick};
 struct TestGame {
     resets: usize,
     fps: bool,
+    pointer_ui: bool,
     view: u8,
     steps: u32,
     travel: f32,
@@ -31,6 +32,9 @@ impl Game for TestGame {
     }
     fn first_person(&self) -> bool {
         self.fps
+    }
+    fn pointer_ui(&self) -> bool {
+        self.pointer_ui
     }
     fn select_view(&mut self, index: u8) -> bool {
         if self.fps {
@@ -522,4 +526,126 @@ fn switching_from_drag_to_touch_keeps_the_keyboard_owner() {
     assert!(state.held(Button::Interact));
     host.key(KeyCode::KeyF, false);
     assert_eq!(input(&mut host, 60).edges, [(Button::Interact, false)]);
+}
+
+#[test]
+fn pointer_ui_releases_captured_buttons_without_repeating_its_opening_key() {
+    let mut host = fps();
+    host.captured = true;
+    host.pointer(Pointer::Mouse, TouchPhase::Started, SIZE * 0.5, SIZE);
+    host.pointer(Pointer::RightMouse, TouchPhase::Started, SIZE * 0.5, SIZE);
+    host.key(KeyCode::KeyR, true);
+    let state = input(&mut host, 20);
+    assert!(state.held(Button::Primary));
+    assert!(state.held(Button::Secondary));
+    assert!(state.pressed(Button::Reload));
+
+    host.game.pointer_ui = true;
+    host.sync_overlay();
+    assert!(!host.captured);
+    assert!(host.hud.pointer_ui);
+    assert!(!host.hud.cursor_free);
+    assert_eq!(host.buttons, [(Source::Key(KeyCode::KeyR), Button::Reload)]);
+    host.relative_motion(Vec2::splat(100.));
+    let state = input(&mut host, 40);
+    assert!(!state.held(Button::Primary));
+    assert!(!state.held(Button::Secondary));
+    assert!(state.held(Button::Reload));
+    assert!(!state.pressed(Button::Reload));
+    assert_eq!(state.look, Vec2::ZERO);
+    host.sync_overlay();
+    assert!(input(&mut host, 60).edges.is_empty());
+    host.key(KeyCode::KeyR, false);
+    assert!(!input(&mut host, 80).held(Button::Reload));
+}
+
+#[test]
+fn pointer_ui_cancels_touch_world_owners_until_their_physical_release() {
+    let mut host = fps();
+    let center = Hud::stick_center(SIZE);
+    let fire = SIZE - Vec2::new(44., 98.);
+    host.pointer(Pointer::Touch(1), TouchPhase::Started, center, SIZE);
+    host.pointer(
+        Pointer::Touch(1),
+        TouchPhase::Moved,
+        center + Vec2::X * 30.,
+        SIZE,
+    );
+    host.pointer(Pointer::Touch(2), TouchPhase::Started, fire, SIZE);
+    let state = input(&mut host, 20);
+    assert!(state.movement().x > 0.);
+    assert!(state.held(Button::Primary));
+
+    host.game.pointer_ui = true;
+    host.sync_overlay();
+    assert!(host.stick.is_none());
+    assert!(host.look.is_none());
+    assert_eq!(host.hud.stick, Vec2::ZERO);
+    assert_eq!(host.touches.len(), 2);
+    let state = input(&mut host, 40);
+    assert_eq!(state.movement(), Vec2::ZERO);
+    assert!(!state.held(Button::Primary));
+    host.pointer(Pointer::Touch(1), TouchPhase::Moved, Vec2::ZERO, SIZE);
+    host.pointer(Pointer::Touch(2), TouchPhase::Ended, fire, SIZE);
+    host.pointer(Pointer::Touch(1), TouchPhase::Cancelled, center, SIZE);
+    assert!(host.touches.is_empty());
+    assert_eq!(input(&mut host, 60), Input::default());
+}
+
+#[test]
+fn pointer_ui_ignores_world_gestures_but_keeps_widgets_keyboard_and_system_menu() {
+    let mut host = fps();
+    host.game.pointer_ui = true;
+    host.game.widgets = vec![Widget::button("material", "木材")];
+    host.sync_overlay();
+    let blank = SIZE * 0.5;
+    for owner in [Pointer::Mouse, Pointer::RightMouse, Pointer::Touch(1)] {
+        host.pointer(owner, TouchPhase::Started, blank, SIZE);
+        host.pointer(owner, TouchPhase::Moved, blank + Vec2::splat(30.), SIZE);
+        host.pointer(owner, TouchPhase::Ended, blank, SIZE);
+    }
+    assert!(!host.captured);
+    assert!(host.look.is_none());
+    assert!(host.stick.is_none());
+    assert_eq!(input(&mut host, 20), Input::default());
+
+    let material = Vec2::new(88., 96.);
+    host.pointer(Pointer::Touch(2), TouchPhase::Started, material, SIZE);
+    host.pointer(Pointer::Touch(2), TouchPhase::Ended, material, SIZE);
+    assert_eq!(host.game.events, [UiEvent::Click("material")]);
+    host.key(KeyCode::Tab, true);
+    host.key(KeyCode::Enter, true);
+    assert_eq!(host.game.events.len(), 2);
+    host.key(KeyCode::Escape, true);
+    assert!(host.hud.paused);
+    host.key(KeyCode::Escape, true);
+    assert!(!host.hud.paused);
+    assert!(host.game.pointer_ui);
+    assert!(!host.captured);
+    assert_eq!(input(&mut host, 40), Input::default());
+}
+
+#[test]
+fn closing_pointer_ui_leaves_the_first_resume_click_without_a_world_action() {
+    let mut host = fps();
+    host.game.pointer_ui = true;
+    host.sync_overlay();
+    host.game.pointer_ui = false;
+    host.sync_overlay();
+    assert!(!host.hud.pointer_ui);
+    assert!(!host.captured);
+    assert!(host.hud.cursor_free);
+    let at = SIZE * 0.5;
+    host.pointer(Pointer::Mouse, TouchPhase::Started, at, SIZE);
+    // There is no native window in this unit test, so capture cannot succeed.
+    // This gesture must still be consumed before any world button is queued.
+    assert_eq!(input(&mut host, 20), Input::default());
+    host.pointer(Pointer::Mouse, TouchPhase::Ended, at, SIZE);
+    host.captured = true;
+    host.pointer(Pointer::Mouse, TouchPhase::Started, at, SIZE);
+    assert!(input(&mut host, 40).pressed(Button::Primary));
+    host.focus(false);
+    assert!(!host.captured);
+    host.pointer(Pointer::Mouse, TouchPhase::Started, at, SIZE);
+    assert_eq!(input(&mut host, 60), Input::default());
 }

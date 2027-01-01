@@ -42,4 +42,25 @@ fn ui_event(&mut self, event: UiEvent) {
 
 `place(anchor, offset, size)` 先对齐控件与安全区的同一相对位置，再应用逻辑单位偏移。`[0., 0.]` 对齐左上角，`[1., 1.]` 对齐右下角。尺寸至少为 48 × 48，位置和大小会限制在可用区域。用 `hud.layout_with_widgets_json(width, height, game.widgets())` 检查带有 `ui/` 前缀的控件、交叠、焦点、滑块数值和缺字。
 
+带图示的资源或工具按钮可以使用通用的 `WidgetIcon` 与独立副文本，不需要导入贴图或提交世界模型：
+
+~~~rust
+use peach_client::ui::{Widget, WidgetIcon};
+
+let tile = Widget::button("stone", "青石")
+    .icon(WidgetIcon::Cube {
+        top: [190, 205, 211],
+        left: [95, 123, 135],
+        right: [133, 159, 169],
+    })
+    .detail("24 / 999")
+    .selected(true)
+    .muted(false)
+    .place([0.5, 1.], [0., -16.], [96., 88.]);
+~~~
+
+`icon` 的三面色为 sRGB，由 HUD 几何绘制。近方形控件将图示、名称与副文本从上到下分层，宽行采用左图右文；原有未使用这些 builder 的按钮保持原样。`selected` 用完整边框表示持久选择，与键盘焦点外圈分别绘制；`muted` 仅弱化内容，不禁用点击和焦点，因此数量为零的资源仍可被选择。图示按钮上的桌面 `shortcut` 单独显示为按键标记。布局报告为每个控件增加 `selected`、`muted`、`icon`（`"cube"` 或 null）和 `detail` 字段，副文本也参与缺字检查。
+
 鼠标或手指在同一按钮按下并松开才产生点击。拖动滑块给出 0 至 1 的建议值，游戏调用 `set_value` 接受修改。Tab 和 Shift+Tab 切换焦点，Enter 激活按钮，左右方向键每次调整 5%。第一人称模式按 Tab 可释放已捕获的鼠标并进入控件。输入回调即时执行，若事件会改变玩法，应由游戏记录并在下一次 `tick` 消费，以便回放。
+
+宿主打开需要鼠标操作的背包、工具面板时，可让 `Game::pointer_ui()` 返回 true（默认 false）。引擎会释放鼠标捕获并取消已经按住的世界指针动作，控件继续正常接收点击；点击面板空白处不会重新捕获鼠标或触发世界操作。面板关闭后，第一次点击仅恢复第一人称捕获，后续点击才产生世界动作。该方法只声明输入模式，面板开关及游戏暂停规则仍由宿主拥有。

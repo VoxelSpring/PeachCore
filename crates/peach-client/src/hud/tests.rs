@@ -1,6 +1,7 @@
 use super::*;
 use crate::Results;
 use crate::ui::Widget;
+use crate::ui::WidgetIcon;
 use font::{
     Face::{Body, Bold},
     GlyphAtlas,
@@ -47,6 +48,102 @@ fn custom_layout_and_pixels_share_safe_bounds_modal_priority_and_ids() {
         hud.control(Vec2::new(100., 104.), size, &widgets),
         Control::Ignore
     );
+}
+
+#[test]
+fn illustrated_tiles_keep_input_bounds_and_report_selection_and_secondary_text() {
+    let hud = Hud::default();
+    let size = Hud::extent(1280, 720);
+    let plain = Widget::button("tile", "青石").place([0.; 2], [160., 130.], [96., 88.]);
+    let styled = plain
+        .clone()
+        .icon(WidgetIcon::Cube {
+            top: [190, 205, 211],
+            left: [95, 123, 135],
+            right: [133, 159, 169],
+        })
+        .detail("0 / 999")
+        .selected(true)
+        .muted(true)
+        .shortcut("Q");
+    let point = Vec2::new(208., 174.);
+    assert_eq!(hud.control(point, size, &[plain]), Control::Click("tile"));
+    assert_eq!(
+        hud.control(point, size, std::slice::from_ref(&styled)),
+        Control::Click("tile")
+    );
+    let report = hud.layout_with_widgets_json(1280, 720, std::slice::from_ref(&styled));
+    assert!(report.contains(r#""label":"青石""#));
+    assert!(report.contains(r#""selected":true,"muted":true,"icon":"cube","detail":"0 / 999""#));
+    assert!(report.contains(r#""missing_glyphs":[]"#));
+    let missing = Widget::button("missing", "青石").detail("\u{10ffff}");
+    assert!(
+        hud.layout_with_widgets_json(1280, 720, &[missing])
+            .contains(&format!(r#""missing_glyphs":["{}"]"#, '\u{10ffff}'))
+    );
+}
+
+#[test]
+fn icon_faces_are_bounded_hud_geometry_in_compact_and_wide_tiles() {
+    let hud = Hud::default();
+    let size = Hud::extent(1280, 720);
+    let faces = [[194, 213, 221], [82, 116, 133], [128, 161, 178]];
+    for dimensions in [[48., 48.], [96., 88.], [270., 64.]] {
+        let tile = Widget::button("tile", "青石")
+            .icon(WidgetIcon::Cube {
+                top: faces[0],
+                left: faces[1],
+                right: faces[2],
+            })
+            .detail("999")
+            .place([0.; 2], [160., 130.], dimensions);
+        let (center, bounds) = tile.bounds(Vec2::ZERO, size);
+        let instances = hud.instances(size, 2., &mut GlyphAtlas::default(), &[tile]);
+        for color in faces {
+            let face = instances
+                .iter()
+                .filter(|i| i.color == crate::gpu::linear(color, 1.))
+                .collect::<Vec<_>>();
+            assert!(!face.is_empty());
+            for strip in face {
+                assert_eq!(strip.center[3], 3.);
+                let offset = (Vec2::new(strip.center[0], strip.center[1]) - center).abs();
+                assert!(
+                    (offset + Vec2::new(strip.size[0], strip.size[1]) * 0.5)
+                        .cmple(bounds * 0.5)
+                        .all()
+                );
+            }
+        }
+        assert!(instances.len() < 512);
+    }
+}
+
+#[test]
+fn pointer_panels_hide_world_reticle_and_recapture_hint_without_hiding_widgets() {
+    let mut hud = Hud {
+        first_person: true,
+        cursor_free: true,
+        pointer_ui: true,
+        ..Hud::default()
+    };
+    let widgets = [Widget::button("panel", "背包").place([0.5; 2], [0.; 2], [160., 80.])];
+    let size = Hud::extent(1280, 720);
+    let report = hud.layout_with_widgets_json(1280, 720, &widgets);
+    assert!(!report.contains(r#""id":"reticle""#));
+    assert!(!report.contains(r#""id":"capture""#));
+    assert!(report.contains(r#""id":"ui/panel""#));
+    assert_eq!(hud.control(size * 0.5, size, &widgets), Control::Click("panel"));
+    hud.pointer_ui = false;
+    let resumed = hud.layout_with_widgets_json(1280, 720, &widgets);
+    assert!(resumed.contains(r#""id":"reticle""#));
+    assert!(resumed.contains(r#""id":"capture""#));
+    hud.touch = true;
+    hud.pointer_ui = true;
+    let touch = hud.layout_with_widgets_json(1280, 720, &widgets);
+    assert!(!touch.contains(r#""id":"stick""#));
+    assert!(!touch.contains(r#""id":"primary""#));
+    assert!(touch.contains(r#""id":"menu""#));
 }
 
 #[test]

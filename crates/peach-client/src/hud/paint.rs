@@ -3,6 +3,7 @@ use super::{
     layout::{Kind, Node},
 };
 use crate::gpu::{InstanceData, linear};
+use crate::ui::WidgetIcon;
 use font::{
     Face,
     Face::{Body, Bold},
@@ -102,6 +103,10 @@ impl Paint<'_> {
     }
 
     fn button(&mut self, node: &Node, scale: f32, focused: bool) {
+        if node.icon.is_some() || node.detail.is_some() || node.selected || node.muted {
+            self.tile(node, scale, focused);
+            return;
+        }
         let primary = matches!(
             node.action,
             Some(
@@ -134,6 +139,162 @@ impl Paint<'_> {
                 fg,
                 Bold,
             );
+        }
+    }
+
+    fn cube_icon(&mut self, center: Vec2, radius: f32, icon: WidgetIcon, muted: bool) {
+        let WidgetIcon::Cube { top, left, right } = icon;
+        let color = |rgb: [u8; 3]| {
+            if muted {
+                std::array::from_fn(|i| ((rgb[i] as u16 + TILE[i] as u16) / 2) as u8)
+            } else {
+                rgb
+            }
+        };
+        // Horizontal slices form three crisp isometric parallelograms using the
+        // existing HUD geometry; no image asset, shader branch or world draw.
+        let rows = (radius * 2.).ceil() as i32;
+        for row in 0..rows {
+            let y = -radius + row as f32 + 0.5;
+            if y < 0. {
+                let half = (radius - (2. * y + radius).abs()).max(0.);
+                if half > 0. {
+                    self.rect(
+                        center + Vec2::Y * y,
+                        [half * 2., 1.1],
+                        0.,
+                        color(top),
+                        1.,
+                    );
+                }
+            }
+            let lo = (-radius).max(2. * (y - radius));
+            let hi = 0_f32.min(2. * y);
+            if hi > lo {
+                let half = (lo + hi) * 0.5;
+                self.rect(
+                    center + Vec2::new(half, y),
+                    [hi - lo, 1.1],
+                    0.,
+                    color(left),
+                    1.,
+                );
+                self.rect(
+                    center + Vec2::new(-half, y),
+                    [hi - lo, 1.1],
+                    0.,
+                    color(right),
+                    1.,
+                );
+            }
+        }
+    }
+
+    fn tile(&mut self, node: &Node, scale: f32, focused: bool) {
+        let c = node.center;
+        let size = node.size;
+        if focused {
+            self.rect(c, (size + Vec2::splat(5.)).to_array(), 11., CREAM, 1.);
+        }
+        let surface = if node.selected { [41, 72, 70] } else { INK };
+        if node.selected {
+            self.rect(c, size.to_array(), 9., PEACH, 1.);
+            self.rect(c, (size - Vec2::splat(4.)).to_array(), 7., surface, 1.);
+        } else {
+            self.rect(c, size.to_array(), 9., surface, 0.97);
+        }
+        let foreground = if node.muted { MUTED } else { CREAM };
+        let Some(icon) = node.icon else {
+            self.label(
+                c - Vec2::Y * 9.,
+                &node.label,
+                16. * scale,
+                size.x - 16.,
+                foreground,
+                Bold,
+            );
+            if let Some(detail) = &node.detail {
+                self.label(
+                    c + Vec2::Y * 11.,
+                    detail,
+                    13. * scale,
+                    size.x - 16.,
+                    MUTED,
+                    Body,
+                );
+            }
+            return;
+        };
+        let wide = size.x >= 150. && size.x >= size.y * 1.8;
+        if wide {
+            let radius = (size.y * 0.28).min(24.);
+            let icon_center = c + Vec2::X * (-size.x * 0.5 + 12. + radius);
+            self.cube_icon(icon_center, radius, icon, node.muted);
+            let left = icon_center.x + radius + 12.;
+            let right = c.x + size.x * 0.5 - 12.;
+            let text_center = Vec2::new((left + right) * 0.5, c.y);
+            let width = right - left;
+            self.label(
+                text_center - Vec2::Y * 10.,
+                &node.label,
+                16. * scale,
+                width,
+                foreground,
+                Bold,
+            );
+            if let Some(detail) = &node.detail {
+                self.label(
+                    text_center + Vec2::Y * 11.,
+                    detail,
+                    14. * scale,
+                    width,
+                    MUTED,
+                    Body,
+                );
+            }
+        } else {
+            let radius = ((size.y - 38.) * 0.4)
+                .clamp(6., 22.)
+                .min((size.x - 16.) * 0.5);
+            self.cube_icon(
+                c + Vec2::Y * (-size.y * 0.5 + radius + 8.),
+                radius,
+                icon,
+                node.muted,
+            );
+            let (title_y, detail_y, title_em, detail_em) = if size.y < 64. {
+                (size.y * 0.5 - 20., size.y * 0.5 - 7., 9., 9.)
+            } else if size.y < 72. {
+                (size.y * 0.5 - 25., size.y * 0.5 - 10., 11., 12.)
+            } else {
+                (size.y * 0.5 - 29., size.y * 0.5 - 11., 12., 16.)
+            };
+            self.label(
+                c + Vec2::Y * title_y,
+                &node.label,
+                title_em * scale,
+                size.x - 12.,
+                foreground,
+                Body,
+            );
+            if let Some(detail) = &node.detail {
+                self.label(
+                    c + Vec2::Y * detail_y,
+                    detail,
+                    detail_em * scale,
+                    size.x - 12.,
+                    foreground,
+                    Bold,
+                );
+            }
+        }
+        if let Some(key) = node
+            .shortcut
+            .filter(|_| size.x >= 72. && size.y >= 64.)
+        {
+            let at = c - size * 0.5 + Vec2::splat(13.);
+            self.rect(at, [18.; 2], 4., TILE, 1.);
+            self.label(at, key, 10. * scale, 14., CREAM, Body);
         }
     }
 
@@ -243,8 +404,12 @@ impl Hud {
                 Kind::Title => paint.label(c, &node.label, 22. * scale, node.size.x, CREAM, Bold),
                 Kind::Label => paint.label(c, &node.label, 16. * scale, node.size.x, CREAM, Body),
                 Kind::Status => {
-                    paint.rect(c, node.size.to_array(), 10., INK, 0.94);
-                    paint.status(&node, scale);
+                    if node.icon.is_some() || node.detail.is_some() || node.selected || node.muted {
+                        paint.tile(&node, scale, false);
+                    } else {
+                        paint.rect(c, node.size.to_array(), 10., INK, 0.94);
+                        paint.status(&node, scale);
+                    }
                 }
                 Kind::Prompt(verb) => {
                     paint.rect(c, node.size.to_array(), 10., INK, 0.94);

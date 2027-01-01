@@ -27,6 +27,11 @@ pub(super) struct Node {
     pub size: Vec2,
     pub kind: Kind,
     pub action: Option<Control>,
+    pub icon: Option<ui::WidgetIcon>,
+    pub detail: Option<Cow<'static, str>>,
+    pub shortcut: Option<&'static str>,
+    pub selected: bool,
+    pub muted: bool,
 }
 
 impl Node {
@@ -44,6 +49,11 @@ impl Node {
             kind,
             label: label.into(),
             action: None,
+            icon: None,
+            detail: None,
+            shortcut: None,
+            selected: false,
+            muted: false,
         }
     }
     fn with(mut self, control: Control) -> Self {
@@ -142,12 +152,21 @@ impl Hud {
                 center,
                 size.to_array(),
                 kind,
-                match (self.touch, widget.shortcut) {
-                    (false, Some(key)) => format!("{key}  {}", widget.text).into(),
+                match (self.touch, widget.shortcut, widget.icon) {
+                    (false, Some(key), None) => format!("{key}  {}", widget.text).into(),
                     _ => widget.text.clone(),
                 },
             );
             node.action = widget.control();
+            node.icon = widget.icon;
+            node.detail = widget.detail.clone();
+            node.shortcut = if self.touch {
+                None
+            } else {
+                widget.shortcut
+            };
+            node.selected = widget.selected;
+            node.muted = widget.muted;
             nodes.push(node);
         }
         // System controls remain visible and own the topmost hit region.
@@ -181,16 +200,18 @@ impl Hud {
             return Self::results(area.center(), results);
         }
         let mut nodes = Vec::with_capacity(12);
-        nodes.push(Node::new(
-            "reticle",
-            size * 0.5,
-            [16.; 2],
-            Kind::Reticle,
-            "准星",
-        ));
+        if !self.pointer_ui {
+            nodes.push(Node::new(
+                "reticle",
+                size * 0.5,
+                [16.; 2],
+                Kind::Reticle,
+                "准星",
+            ));
+        }
         let menu = Vec2::new(area.max.x - 43., area.min.y + 39.);
         nodes.push(Node::new("menu", menu, [48.; 2], Kind::Pause, "暂停").with(Control::Menu));
-        if self.touch {
+        if self.touch && !self.pointer_ui {
             nodes.push(
                 Node::new(
                     "stick",
@@ -234,7 +255,7 @@ impl Hud {
                 );
             }
         }
-        if let Some(verb) = self.overlay.interact {
+        if let Some(verb) = self.overlay.interact.filter(|_| !self.pointer_ui) {
             if self.touch {
                 let center = area.max
                     - if self.first_person {
@@ -309,7 +330,7 @@ impl Hud {
                 format!("{weapon}  {ammo:02} / 30"),
             ));
         }
-        if self.cursor_free && !self.touch {
+        if self.cursor_free && !self.touch && !self.pointer_ui {
             nodes.push(Node::new(
                 "capture",
                 area.center() + Vec2::Y * 78.,

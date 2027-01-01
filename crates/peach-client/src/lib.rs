@@ -107,6 +107,12 @@ pub trait Game {
     fn first_person(&self) -> bool {
         false
     }
+    /// Release world pointer gestures while the game's own interface is open.
+    /// Widgets, keyboard input and system menus remain available. Closing the
+    /// interface leaves first-person capture to the next click, without firing.
+    fn pointer_ui(&self) -> bool {
+        false
+    }
     fn models(&self) -> &[Model] {
         &[]
     }

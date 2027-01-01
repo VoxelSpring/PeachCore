@@ -13,6 +13,16 @@ pub enum UiEvent {
     Change(&'static str, f32),
 }
 
+/// A small, geometry-only HUD illustration. Colors are sRGB face colors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WidgetIcon {
+    Cube {
+        top: [u8; 3],
+        left: [u8; 3],
+        right: [u8; 3],
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Kind {
     Label,
@@ -26,6 +36,10 @@ pub struct Widget {
     pub text: Cow<'static, str>,
     pub(crate) shortcut: Option<&'static str>,
     pub(crate) kind: Kind,
+    pub(crate) icon: Option<WidgetIcon>,
+    pub(crate) detail: Option<Cow<'static, str>>,
+    pub(crate) selected: bool,
+    pub(crate) muted: bool,
     anchor: Vec2,
     offset: Vec2,
     size: Vec2,
@@ -38,6 +52,10 @@ impl Widget {
             text: text.into(),
             shortcut: None,
             kind: Kind::Label,
+            icon: None,
+            detail: None,
+            selected: false,
+            muted: false,
             anchor: Vec2::ZERO,
             offset: Vec2::new(16., 72.),
             size: Vec2::new(144., 48.),
@@ -66,6 +84,34 @@ impl Widget {
         {
             *current = value.clamp(0., 1.);
         }
+    }
+
+    /// Add an illustration without changing the control's hit region or action.
+    #[must_use]
+    pub fn icon(mut self, icon: WidgetIcon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// A secondary line, painted separately from the main label.
+    #[must_use]
+    pub fn detail(mut self, text: impl Into<Cow<'static, str>>) -> Self {
+        self.detail = Some(text.into());
+        self
+    }
+
+    /// Persistent selection is distinct from the transient keyboard focus ring.
+    #[must_use]
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// De-emphasize content while keeping the control selectable and focusable.
+    #[must_use]
+    pub fn muted(mut self, muted: bool) -> Self {
+        self.muted = muted;
+        self
     }
 
     /// Show the game's existing keyboard shortcut on desktop only.

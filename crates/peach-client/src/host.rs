@@ -159,6 +159,7 @@ struct Host<G> {
     closing: bool,
     cursor: Vec2,
     captured: bool,
+    pointer_ui: bool,
     shift: bool,
     touches: HashSet<u64>,
     last_touch: Option<Instant>,
@@ -195,6 +196,7 @@ impl<G: Game> Host<G> {
             closing: false,
             cursor: Vec2::ZERO,
             captured: false,
+            pointer_ui: false,
             shift: false,
             touches: HashSet::new(),
             last_touch: None,
@@ -238,9 +240,12 @@ impl<G: Game> Host<G> {
             self.retry_owner = retry;
             self.hud.reset_focus();
         }
+        self.sync_pointer_ui();
+        self.hud.pointer_ui = self.pointer_ui;
         self.hud.cursor_free = self.active()
             && self.hud.first_person
             && !self.captured
+            && !self.pointer_ui
             && !self.hud.touch
             && !self.hud.paused
             && self.hud.overlay.results.is_none();

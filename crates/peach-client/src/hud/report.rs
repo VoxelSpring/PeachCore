@@ -61,6 +61,12 @@ impl Hud {
                 }
             }
             missing.extend(node.label.chars().filter(|&c| !font::supports(c)));
+            if let Some(detail) = &node.detail {
+                missing.extend(detail.chars().filter(|&c| !font::supports(c)));
+            }
+            if let Some(shortcut) = node.shortcut {
+                missing.extend(shortcut.chars().filter(|&c| !font::supports(c)));
+            }
             let p = node.center - node.size * 0.5;
             let focus_index = if node.id.starts_with("ui/") && node.action.is_some() {
                 widget_index += 1;
@@ -70,10 +76,25 @@ impl Hud {
                     .iter()
                     .position(|&c| Some(c) == node.action)
             };
-            let extra = match node.kind {
+            let mut extra = match node.kind {
                 Kind::Value(v) => format!(r#","value":{v}"#),
                 _ => String::new(),
             };
+            write!(
+                extra,
+                r#","selected":{},"muted":{},"icon":{},"detail":{}"#,
+                node.selected,
+                node.muted,
+                if node.icon.is_some() {
+                    "\"cube\""
+                } else {
+                    "null"
+                },
+                node.detail
+                    .as_ref()
+                    .map_or_else(|| "null".to_owned(), |s| quoted(s))
+            )
+            .unwrap();
             controls.push(format!(
                 r#"{{"id":{},"role":"{role}","label":{},"bounds":[{},{},{},{}],"interactive":{},"focused":{},"focus_index":{}{extra}}}"#,
                 quoted(&node.id), quoted(&node.label), p.x, p.y, node.size.x, node.size.y,

@@ -22,6 +22,8 @@ pub struct Hud {
     pub paused: bool,
     pub first_person: bool,
     pub cursor_free: bool,
+    /// The host-provided interface owns pointer gestures instead of the world.
+    pub pointer_ui: bool,
     pub overlay: Overlay,
     pub low_quality: bool,
     pub reduced_motion: bool,
@@ -43,6 +45,7 @@ impl Default for Hud {
             paused: false,
             first_person: false,
             cursor_free: false,
+            pointer_ui: false,
             overlay: Overlay::default(),
             low_quality: false,
             reduced_motion: false,
