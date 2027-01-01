@@ -198,6 +198,30 @@ def texture_axes():
     return {'axes': 3, 'geometry_unchanged': True, 'mesh_reuploads': 0, 'device_recovery': True}
 
 
+def texture_orientations():
+    comparisons = {}
+    for side in ('front', 'back'):
+        name = 'rotation-' + side
+        actual, expected = rgba(name), rgba(name+'-reference')
+        depth, reference = rgba(name+'-depth'), rgba(name+'-reference-depth')
+        foreground = [i for i in range(0, len(depth), 4) if depth[i] < 255]
+        assert len(foreground) > 10000, (side, 'rotation fixture missing')
+        # Rasterization of the independently tessellated reference may round
+        # shared edges differently; compare interior pixels with a small budget.
+        mismatch = sum(max(abs(actual[i+k]-expected[i+k]) for k in range(3)) > 3 for i in foreground)
+        ratio = mismatch / len(foreground)
+        assert ratio < .005, (side, 'incorrect face, rotation or mirrored UV', ratio)
+        assert max(abs(a-b) for a,b in zip(depth[::4],reference[::4])) <= 1
+        comparisons[side] = {'pixels':len(foreground),'different_ratio':ratio}
+    assert rgba('rotation-restored') == rgba('rotation-back') == rgba('rotation-rebuilt')
+    assert rgba('rotation-reset') != rgba('rotation-back')
+    for name in ('rotation-front','rotation-back','rotation-reset','rotation-restored'):
+        stats = report(name)['stats']
+        assert stats['part_uploads'] == 24 and stats['part_buffer_allocations'] == 72
+    assert report('rotation-restored')['stats']['part_bytes'] == report('rotation-front')['stats']['part_bytes']
+    return {'orientations':24,'opposite_views':comparisons,'mesh_reuploads':0,'device_recovery':True}
+
+
 def main():
     frames=[]
     for path in sorted(ROOT.glob("*.rgba")):
@@ -223,6 +247,8 @@ def main():
                     assert abs(y+h/2-ui["logical"][1]/2)<=.5
         for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh),("incremental",incremental),("mesh_parts",mesh_parts),("texture_axes",texture_axes)]:
             outcome[stage]=check()
+        stage = 'texture_orientations'
+        outcome[stage] = texture_orientations()
         outcome.update(status="passed",commit=frames[0]["commit"])
     except Exception as error:
         outcome.update(status="failed",first_difference={"stage":stage,"error":str(error)})

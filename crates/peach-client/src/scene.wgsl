@@ -287,6 +287,29 @@ fn water(in: Varying, dist: f32, sunlight: f32) -> vec3f {
     return color;
 }
 
+// Inverse of a proper cube rotation. Codes 0..2 retain the legacy axis mapping.
+fn texture_coordinates(p: vec3f, code: f32) -> vec3f {
+    if code == 1.0 { return p.yxz; }
+    if code == 2.0 { return p.xzy; }
+    if code < 3.0 { return p; }
+    let index = u32(code) - 3u;
+    var q = p;
+    switch index / 4u {
+        case 1u: { q = vec3f(p.x, -p.y, -p.z); }
+        case 2u: { q = vec3f(-p.y, p.x, p.z); }
+        case 3u: { q = vec3f(p.y, -p.x, p.z); }
+        case 4u: { q = vec3f(p.x, p.z, -p.y); }
+        case 5u: { q = vec3f(p.x, -p.z, p.y); }
+        default: {}
+    }
+    switch index % 4u {
+        case 1u: { return vec3f(-q.z, q.y, q.x); }
+        case 2u: { return vec3f(-q.x, q.y, -q.z); }
+        case 3u: { return vec3f(q.z, q.y, -q.x); }
+        default: { return q; }
+    }
+}
+
 @fragment fn fragment(in: Varying) -> @location(0) vec4f {
     if in.kind == SKY { return vec4f(sky(normalize(in.world)), 1); }
     if in.kind == GLYPH {
@@ -304,15 +327,8 @@ fn water(in: Varying, dist: f32, sunlight: f32) -> vec3f {
     let textured = (camera.materials.x & (1u << u32(in.kind))) != 0u;
     var color = in.color.rgb;
     if textured {
-        var texture_p = p;
-        var texture_n = n;
-        if in.texture_axis == 1.0 {
-            texture_p = p.yxz;
-            texture_n = n.yxz;
-        } else if in.texture_axis == 2.0 {
-            texture_p = p.xzy;
-            texture_n = n.xzy;
-        }
+        let texture_p = texture_coordinates(p, in.texture_axis);
+        let texture_n = texture_coordinates(n, in.texture_axis);
         var uv = vec2f(texture_p.x, -texture_p.z);
         var face = 1;
         if abs(texture_n.y) > 0.5 {

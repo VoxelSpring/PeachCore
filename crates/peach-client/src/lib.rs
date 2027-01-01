@@ -22,7 +22,7 @@ pub use host::run;
 pub use hud::Hud;
 pub use material_pack::MaterialPack;
 pub use mesh::{Mesh, Model, Vertex};
-pub use part::{MeshPart, TextureAxis};
+pub use part::{MeshPart, TextureAxis, TextureFace, TextureOrientation};
 pub use peach_audio as audio;
 pub use peach_audio::Cue;
 

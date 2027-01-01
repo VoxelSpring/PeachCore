@@ -65,6 +65,8 @@ PeachCore 提供五个 Rust 引擎库，以及编辑器的原生校验和预览�
 
 网格片段可设置 `MeshPart::texture_axis`，使用 `TextureAxis::Y`（默认）、`X` 或 `Z` 指定材质包的纵向投影轴。顶、底贴图与侧面纹理共同转向，照明仍使用原世界法线；此属性不改变网格、包围盒、碰撞或旧式程序材质的 UV。改变方向只写实例缓冲，无需重传网格。不同方向的区域由宿主分为独立片段，默认片段和 Model 的投影保持兼容。
 
+完整方向使用 `MeshPart::texture_orientation = Some(TextureOrientation::new(face, quarter_turns)?)`。`TextureFace` 的 Up/Down/Right/Left/Forward/Back 对应 +Y/-Y/+X/-X/+Z/-Z，绕该轴的 0..3 个四分之一圈共 24 种无镜像旋转。设置后覆盖 `texture_axis`，设回 `None` 恢复旧三轴规则。`index`/`from_index` 提供稳定的 0..23 编码，`axes` 返回局部 XYZ 在世界中的正交基。变更方向只更新实例，不旋转几何、光照法线或碰撞；非立方体形状的旋转由宿主同步其网格与碰撞。云端用非对称三面贴图与 CPU 旋转的逐纹素网格，从两个相反视角核对全部 24 种旋转及设备重建。
+
 `peach.scene/1` 是有限的创作文档：最多 1,048,576 个方块、8192 个非空 16³ 区块、64 MiB JSON，XZ 各为 1..4096，Y 为 0..255。旧文档兼容。编辑器按可见范围和绘制预算显示，大场景的原生预览后台构建网格，附近最多保留 96 个区块片段；完整有限文档仍在内存中。
 
 引擎分页世界使用 `peach_voxel::VoxelRuntime`，世界总量不受上述文档限额约束。格子坐标为有符号 i32，`RuntimeConfig` 分别控制驻留区块、未消费的命令和每次发布的网格数。默认 128/64/2。`set_interest` 替换关注区块集合，`try_edit`、`flush`、`shutdown` 返回请求号；通过 `poll` 接收结果、错误、网格与卸载列表。未知页查询返回 `None`，已驻留空气为 `Some(0)`。生成、I/O 和网格在工作线程执行。
