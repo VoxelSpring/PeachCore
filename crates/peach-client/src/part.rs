@@ -52,14 +52,24 @@ impl TextureOrientation {
         Ok(Self(index))
     }
 
-    pub fn index(self) -> u8 { self.0 }
-
-    pub fn face(self) -> TextureFace {
-        [TextureFace::Up, TextureFace::Down, TextureFace::Right, TextureFace::Left,
-            TextureFace::Forward, TextureFace::Back][(self.0 / 4) as usize]
+    pub fn index(self) -> u8 {
+        self.0
     }
 
-    pub fn quarter_turns(self) -> u8 { self.0 % 4 }
+    pub fn face(self) -> TextureFace {
+        [
+            TextureFace::Up,
+            TextureFace::Down,
+            TextureFace::Right,
+            TextureFace::Left,
+            TextureFace::Forward,
+            TextureFace::Back,
+        ][(self.0 / 4) as usize]
+    }
+
+    pub fn quarter_turns(self) -> u8 {
+        self.0 % 4
+    }
 
     /// Local X, Y and Z unit axes in world coordinates; always right handed.
     pub fn axes(self) -> [Vec3; 3] {
@@ -130,11 +140,18 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         for index in 0..TextureOrientation::COUNT {
             let rotation = TextureOrientation::from_index(index).unwrap();
-            assert_eq!(TextureOrientation::new(rotation.face(), rotation.quarter_turns()).unwrap(), rotation);
+            assert_eq!(
+                TextureOrientation::new(rotation.face(), rotation.quarter_turns()).unwrap(),
+                rotation
+            );
             let [x, y, z] = rotation.axes();
             assert_eq!(x.cross(y), z);
             assert_eq!((x.length(), y.length(), z.length()), (1., 1., 1.));
-            seen.insert([x.as_ivec3().to_array(), y.as_ivec3().to_array(), z.as_ivec3().to_array()]);
+            seen.insert([
+                x.as_ivec3().to_array(),
+                y.as_ivec3().to_array(),
+                z.as_ivec3().to_array(),
+            ]);
         }
         assert_eq!(seen.len(), 24);
         assert!(TextureOrientation::from_index(24).is_err());

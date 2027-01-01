@@ -118,7 +118,12 @@ impl Parts {
             let transform = InstanceData {
                 center: part
                     .translation
-                    .extend(-1. - part.texture_orientation.map_or(part.texture_axis as u8, |r| 3 + r.index()) as f32)
+                    .extend(
+                        -1. - part
+                            .texture_orientation
+                            .map_or(part.texture_axis as u8, |r| 3 + r.index())
+                            as f32,
+                    )
                     .to_array(),
                 size: if part.visible { [1.; 4] } else { [0.; 4] },
                 color: [1.; 4],

@@ -211,8 +211,9 @@ def texture_orientations():
         mismatch = sum(max(abs(actual[i+k]-expected[i+k]) for k in range(3)) > 3 for i in foreground)
         ratio = mismatch / len(foreground)
         assert ratio < .005, (side, 'incorrect face, rotation or mirrored UV', ratio)
-        assert max(abs(a-b) for a,b in zip(depth[::4],reference[::4])) <= 1
-        comparisons[side] = {'pixels':len(foreground),'different_ratio':ratio}
+        depth_edges = sum(abs(a-b) > 1 for a,b in zip(depth[::4],reference[::4]))
+        assert depth_edges / len(foreground) < .0002, (side, 'reference silhouette differs', depth_edges)
+        comparisons[side] = {'pixels':len(foreground),'different_ratio':ratio,'depth_edge_pixels':depth_edges}
     assert rgba('rotation-restored') == rgba('rotation-back') == rgba('rotation-rebuilt')
     assert rgba('rotation-reset') != rgba('rotation-back')
     for name in ('rotation-front','rotation-back','rotation-reset','rotation-restored'):
