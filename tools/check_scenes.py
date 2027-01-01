@@ -140,6 +140,47 @@ def incremental():
     return {'boundary_uploads':2,'full_scene_uploads':1,'scene_model_and_light':True,'device_recovery':True}
 
 
+def mesh_parts():
+    names = ('before', 'rewritten', 'shrunk', 'grown', 'outside', 'translated',
+             'hidden', 'restored', 'removed', 'readded', 'turned', 'returned', 'no-caster')
+    stats = {name: report('parts-'+name)['stats'] for name in names}
+    for name in names:
+        frame = 'parts-'+name
+        assert rgba(frame) == rgba(frame+'-reference'), (name, 'parts differ from unculled models')
+        assert rgba(frame+'-depth') == rgba(frame+'-reference-depth'), (name, 'stale or missing depth')
+        assert stats[name]['static_uploads'] == 1
+    before = stats['before']
+    assert before['part_count'] == 4
+    assert before['part_buffer_allocations'] == 12 and before['part_buffer_reuses'] == 0
+    assert before['part_draws'] == [1, 2, 2, 1], before
+    assert before['part_culled'] == [2, 1, 1, 2], before
+    for name, allocations, reuses in [('rewritten', 12, 2), ('shrunk', 12, 4),
+                                     ('grown', 14, 4), ('outside', 14, 6),
+                                     ('translated', 14, 6), ('hidden', 14, 6),
+                                     ('restored', 14, 8), ('removed', 14, 8),
+                                     ('readded', 17, 8)]:
+        assert stats[name]['part_buffer_allocations'] == allocations, (name, stats[name])
+        assert stats[name]['part_buffer_reuses'] == reuses, (name, stats[name])
+    assert stats['outside']['part_draws'][3] == 0 and stats['outside']['part_culled'][3] == 3
+    assert stats['translated']['part_draws'][3] == 1
+    assert stats['hidden']['part_draws'][3] == 0
+    assert stats['removed']['part_count'] == 3 and stats['readded']['part_count'] == 4
+    for name in ('translated', 'hidden'):
+        assert stats[name]['part_uploads'] == stats['outside']['part_uploads']
+    assert stats['turned']['part_draws'] == [0, 0, 0, 0]
+    assert stats['turned']['part_culled'] == [3, 0, 0, 3]
+    assert stats['returned']['part_uploads'] == stats['readded']['part_uploads']
+    assert stats['returned']['part_bytes'] == stats['readded']['part_bytes']
+    for name in ('restored', 'readded', 'returned'):
+        assert rgba('parts-before') == rgba('parts-'+name)
+    assert rgba('parts-returned-depth') == rgba('parts-no-caster-depth')
+    shadow_pixels = sum(a != b for a, b in zip(rgba('parts-returned')[::4], rgba('parts-no-caster')[::4]))
+    assert shadow_pixels > 50, ('offscreen caster lost its visible shadow', shadow_pixels)
+    return {'reference_frames': len(names), 'main_draws_before_culling': 3, 'main_draws_after_culling': 1,
+            'same_capacity_update_allocations': 0, 'growth_allocations': 2,
+            'offscreen_shadow_pixels': shadow_pixels, 'device_recovery': True}
+
+
 def main():
     frames=[]
     for path in sorted(ROOT.glob("*.rgba")):
@@ -163,7 +204,7 @@ def main():
                 if control["id"]=="reticle":
                     assert abs(x+w/2-ui["logical"][0]/2)<=.5
                     assert abs(y+h/2-ui["logical"][1]/2)<=.5
-        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh),("incremental",incremental)]:
+        for stage,check in [("text",typography),("interface",interface),("preview",preview),("material_packs",material_packs),("engine_updates",engine_updates),("high_refresh",high_refresh),("incremental",incremental),("mesh_parts",mesh_parts)]:
             outcome[stage]=check()
         outcome.update(status="passed",commit=frames[0]["commit"])
     except Exception as error:

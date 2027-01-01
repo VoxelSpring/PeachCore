@@ -72,6 +72,8 @@ pub fn run(path: &Path, frames: usize) -> Result<Value> {
         "edits":edits,"rebuilt_chunks":preview.rebuilt_chunks-before.rebuilt_chunks,
         "rebuild_ms":preview.rebuild_ms-before.rebuild_ms,"static_uploads":stats.static_uploads,
         "part_uploads":stats.part_uploads,"part_bytes":stats.part_bytes,"resident_parts":stats.part_count
+        ,"part_buffer_allocations":stats.part_buffer_allocations,"part_buffer_reuses":stats.part_buffer_reuses
+        ,"part_draws":stats.part_draws,"part_culled":stats.part_culled
         ,"resident_terrain_meshes":preview.resident_meshes,"discarded_meshes":preview.discarded_meshes
     }))
 }

@@ -343,7 +343,7 @@ impl Geometry {
         dirty
     }
 
-    pub fn draw(&self, pass: &mut RenderPass<'_>, include_overlay: bool) {
+    pub fn draw(&self, pass: &mut RenderPass<'_>, include_overlay: bool, matrix: [f32; 16]) -> super::parts::DrawStats {
         pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
         pass.set_vertex_buffer(1, self.vertices.slice(..));
         pass.set_vertex_buffer(0, self.scenery.slice(..));
@@ -365,13 +365,14 @@ impl Geometry {
         if end > first {
             pass.draw_indexed(0..36, 0, first..end);
         }
-        self.parts.draw(pass);
+        let stats = self.parts.draw(pass, matrix);
         if include_overlay && self.overlay_count != 0 {
             pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
             pass.set_vertex_buffer(1, self.vertices.slice(..));
             pass.set_vertex_buffer(0, self.overlay.slice(..));
             pass.draw_indexed(0..6, 0, 0..self.overlay_count);
         }
+        stats
     }
 }
 

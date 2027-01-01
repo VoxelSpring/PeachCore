@@ -145,7 +145,7 @@ impl DepthPass {
         geometry: &Geometry,
         matrix: [f32; 16],
         timestamp_writes: Option<RenderPassTimestampWrites<'_>>,
-    ) {
+    ) -> super::parts::DrawStats {
         self.last = Some(matrix);
         queue.write_buffer(&self.matrix, 0, bytemuck::bytes_of(&matrix));
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -156,7 +156,7 @@ impl DepthPass {
         });
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &self.bindings, &[]);
-        geometry.draw(&mut pass, false);
+        geometry.draw(&mut pass, false, matrix)
     }
 }
 

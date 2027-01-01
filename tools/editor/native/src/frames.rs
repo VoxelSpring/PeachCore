@@ -5,6 +5,7 @@ use peach_core::{Action, Button, Camera, Clock};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 mod probe;
+mod parts;
 
 const HEIGHT: u32 = 720;
 
@@ -71,6 +72,8 @@ impl<'a> Recorder<'a> {
                 "material_pack":game.material_pack().map(|p|json!({"id":p.id(),"mask":p.mask()})),
                 "layout":layout,"stats":{"frame":stats.frames,"frame_ms":stats.frame_ms,"gpu_ms":stats.gpu_ms,
                     "part_uploads":stats.part_uploads,"part_bytes":stats.part_bytes,"part_count":stats.part_count,
+                    "part_buffer_allocations":stats.part_buffer_allocations,"part_buffer_reuses":stats.part_buffer_reuses,
+                    "part_draws":stats.part_draws,"part_culled":stats.part_culled,
                     "static_uploads":stats.static_uploads,"static_bytes":stats.static_bytes,
                     "dynamic_uploads":stats.dynamic_uploads,"dynamic_bytes":stats.dynamic_bytes,
                     "glyph_uploads":stats.glyph_uploads,"material_uploads":stats.material_uploads,"material_bytes":stats.material_bytes}
@@ -234,5 +237,6 @@ pub fn capture(dir: &Path) -> Result<Value> {
     high_refresh(dir)?;
     incremental(dir)?;
     probe::capture(dir)?;
+    parts::capture(dir)?;
     Ok(json!({"status":"passed","commit":source(),"directory":dir}))
 }

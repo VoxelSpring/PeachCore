@@ -1,4 +1,5 @@
 //! Shared rendering path for windows and headless regression captures.
+mod culling;
 mod geometry;
 mod materials;
 mod parts;
@@ -25,6 +26,15 @@ pub struct RenderStats {
     pub part_uploads: u64,
     pub part_bytes: u64,
     pub part_count: u64,
+    /// Cumulative vertex, index and transform buffer allocations for mesh parts.
+    pub part_buffer_allocations: u64,
+    /// Cumulative vertex/index rewrites that fit in an existing buffer.
+    pub part_buffer_reuses: u64,
+    /// Last frame's mesh-part draws: opaque, near shadow, far shadow, color.
+    /// Cached or skipped shadow passes report zero. Hidden parts are excluded.
+    pub part_draws: [u64; 4],
+    /// Last frame's rejected bounds, with the same pass order as part_draws.
+    pub part_culled: [u64; 4],
     pub static_uploads: u64,
     pub static_bytes: u64,
     pub dynamic_uploads: u64,
@@ -227,7 +237,8 @@ impl Gpu {
             .geometry
             .update(&self.device, &self.queue, game, &ui, &mut self.stats);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.targets.opaque.render(
+        let mut part_passes = [parts::DrawStats::default(); 4];
+        part_passes[0] = self.targets.opaque.render(
             &mut encoder,
             &self.queue,
             &self.passes.depth,
@@ -243,7 +254,7 @@ impl Gpu {
                 continue;
             }
             if shadow.last != Some(view.shadows[i]) {
-                shadow.render(
+                part_passes[i + 1] = shadow.render(
                     &mut encoder,
                     &self.queue,
                     &self.passes.depth,
@@ -272,8 +283,10 @@ impl Gpu {
             pass.set_pipeline(&self.passes.color);
             pass.set_bind_group(0, &self.targets.bindings, &[]);
             pass.set_bind_group(1, &self.materials.bindings, &[]);
-            self.geometry.draw(&mut pass, true);
+            part_passes[3] = self.geometry.draw(&mut pass, true, view.vp);
         }
+        self.stats.part_draws = part_passes.map(|stats| stats.draws);
+        self.stats.part_culled = part_passes.map(|stats| stats.culled);
         if let Some(out) = &self.targets.output {
             out.render(&mut encoder, target);
         }
